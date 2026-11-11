@@ -113,7 +113,7 @@ PAKET_MAKS_PER_DETIK = 10
 BATAS_TILE_TANPA_BALAS = 12
 # Batas tunggu balasan satu aksi. Lewat ini = server tidak memproses, bot
 # berhenti mengirim aksi sampai ada balasan.
-AKSI_TUNGGU_BALAS_S = 2.0
+AKSI_TUNGGU_BALAS_S = 6.0
 
 
 class BotStatus:
@@ -907,8 +907,7 @@ class Bot:
         # dengan LUCIFER_DUMP=1.
         if os.environ.get("LUCIFER_DUMP"):
             try:
-                d = Path("/tmp/opencode")
-                d.mkdir(parents=True, exist_ok=True)
+                d = self._folder_dump()
                 with (d / "semua_masuk.log").open("a") as f:
                     f.write(f"{time.strftime('%H:%M:%S')} msg={int(mtype)} "
                             f"len={len(payload)} {payload[:64].hex()}\n")
@@ -1040,13 +1039,24 @@ class Bot:
         if "tile_update" in action:
             self._emit("tile_update", fields)
 
+    def _folder_dump(self) -> Path:
+        """Folder dump tahan-restart.
+
+        Sebelumnya dump ditulis ke `/tmp/opencode/` dengan nama TETAP, jadi
+        setiap restart menimpa bukti lama. Sekarang: folder per-tanggal +
+        berkas per-proses, tidak pernah menimpa.
+        """
+        d = Path(os.environ.get("LUCIFER_DUMP_DIR", "data/dump"))
+        d = d / time.strftime("%Y-%m-%d") / f"pid{os.getpid()}"
+        d.mkdir(parents=True, exist_ok=True)
+        return d
+
     def _dump(self, nama: str, data: bytes) -> None:
         """Simpan payload mentah untuk diagnosis parser (LUCIFER_DUMP=1)."""
         if not os.environ.get("LUCIFER_DUMP"):
             return
         try:
-            Path("/tmp/opencode").mkdir(parents=True, exist_ok=True)
-            Path(f"/tmp/opencode/dump_{nama}.bin").write_bytes(data)
+            (self._folder_dump() / f"{nama}.bin").write_bytes(data)
             log.info("dump %s: %d byte", nama, len(data))
         except Exception:  # noqa: BLE001
             pass
@@ -1057,8 +1067,7 @@ class Bot:
         # data nyata, bukan tebakan. Aktif hanya bila LUCIFER_DUMP=1.
         if os.environ.get("LUCIFER_DUMP"):
             try:
-                d = Path("/tmp/opencode")
-                d.mkdir(parents=True, exist_ok=True)
+                d = self._folder_dump()
                 with (d / "tank_tile.log").open("a") as f:
                     f.write(f"type={t} ix={tank.int_x} iy={tank.int_y} "
                             f"val={tank.value} net={tank.net_id} "
@@ -1120,8 +1129,7 @@ class Bot:
             self._dump("tilemulti", ext)
             if os.environ.get("LUCIFER_DUMP"):
                 try:
-                    d = Path("/tmp/opencode")
-                    d.mkdir(parents=True, exist_ok=True)
+                    d = self._folder_dump()
                     with (d / "tilemulti.log").open("a") as f:
                         f.write(f"{time.strftime('%H:%M:%S')} {len(ext)}B {ext.hex()}\n")
                 except Exception:  # noqa: BLE001
@@ -2636,8 +2644,9 @@ class Bot:
         # juga JANGAN mengunci bot selamanya (bug: "cuma sebagian di-break
         # terus diem"). Tandai tile terakhir sebagai gagal supaya dilewati,
         # lalu buka gerbang untuk tile berikutnya.
-        gagal = self._aksi_tile or self._hit_terakhir or self._place_terakhir
+        gagal = self._aksi_tile
         if gagal is not None:
+            # Aksi tile: tile ini ditandai gagal supaya dilewati.
             self._tile_terkunci[gagal] = time.time()
         if not self._tile_blokir_dilaporkan:
             self._tile_blokir_dilaporkan = True
@@ -2940,6 +2949,17 @@ class Bot:
         if now - self._move_terakhir_ts < MOVE_JEDA_MIN_S:
             time.sleep(MOVE_JEDA_MIN_S - (now - self._move_terakhir_ts))
             now = time.time()
+        # -- GERBANG: gerak juga satu paket, tunggu balasan ---------------- #
+        # Sebelumnya gerbang hanya dipasang di `_tile_change`. Gerak tidak
+        # pernah menunggu apa pun: hanya dibatasi MOVE_JEDA_MIN_S 0,26 dtk,
+        # jadi bot menembak ~3,8 paket State per detik TERUS-MENERUS tanpa
+        # server pernah membalas. Itulah spam yang dimaksud.
+        if not self._tunggu_balasan_aksi():
+            return False
+        self._aksi_menunggu = True
+        self._aksi_mulai_ts = time.time()
+        self._aksi_tile = None          # ini aksi gerak, bukan aksi tile
+
         self._move_terakhir_ts = now
         self._move_terakhir_pos = (float(x), float(y))
         if arah:
