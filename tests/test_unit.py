@@ -1411,6 +1411,26 @@ def test_tile_change_saring_jangkau_dan_jeda() -> None:
         f"{jeda:.2f}s")
 
 
+def test_server_mutus_ditangani() -> None:
+    bagian("7zd. tank type 26 (Disconnect) = server memutus kita")
+    from lucifer.account import Account
+    from lucifer.bot import Bot, BotStatus
+    from lucifer.protocol import (NetGamePacket as G, NetMessage as M, Tank,
+                                  build_packet)
+
+    bot = Bot(account=Account(username="uji", password="", method="legacy",
+                              label="uji"), label="uji")
+    bot.status = BotStatus.online
+    # Sebelumnya type 26 tidak ditangani sama sekali: bot tetap mengirim
+    # paket ke peer yang sudah ditutup server -> terbaca spam -> ercon.
+    bot._handle_packet(build_packet(
+        M.GamePacket, Tank(type=G.Disconnect).to_bytes()))
+    cek("status jadi offline", bot.status == BotStatus.offline, bot.status)
+    cek("penanda server memutus", bot._server_mutus is True)
+    cek("tercatat di jurnal",
+        any("MEMUTUS" in p["isi"] for p in bot.packet_log))
+
+
 def test_gerbang_tidak_deadlock() -> None:
     bagian("7zc. Gerbang aksi tidak boleh mengunci bot selamanya")
     import time
@@ -2165,6 +2185,7 @@ def main() -> int:
                test_merge_drop_total_bukan_tambahan, test_echo_break_konfirmasi,
                test_arti_value_item_change_object, test_tabel_arti_tank,
                test_tile_change_saring_jangkau_dan_jeda,
+               test_server_mutus_ditangani,
                test_gerbang_tidak_deadlock,
                test_budget_paket_dan_tile_terkunci,
                test_koreksi_posisi_server,

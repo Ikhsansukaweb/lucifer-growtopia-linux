@@ -539,6 +539,9 @@ class Bot:
         self._paket_ditahan = 0
         self._hit_terakhir: Optional[tuple[int, int]] = None
         self._tile_terkunci: dict[tuple[int, int], float] = {}
+        # True bila server sendiri yang memutus (tank type 26). Dipakai GUI
+        # untuk memberi tahu user alih-alih diam.
+        self._server_mutus = False
         self._pos_dikoreksi = 0.0
         self._pos_koreksi_xy = (0.0, 0.0)
         self._gerak_diblokir = False
@@ -1143,6 +1146,23 @@ class Bot:
             self._apply_character_state(ext, tank)
         elif t == G.UpdateStatus:
             self._apply_status(ext)
+        elif t == G.Disconnect:
+            # Server MEMUTUS kita (tank type 26). Sebelumnya tidak ditangani
+            # sama sekali: bot tetap mengirim paket ke peer yang sudah ditutup
+            # server, dan itu terlihat sebagai spam -> ercon berulang.
+            alasan = ext.decode("utf-8", "replace").strip() if ext else ""
+            self.catat_paket("in", int(t),
+                             f"SERVER MEMUTUS KONEKSI {alasan[:120]!r}")
+            log.warning("[%s] server memutus koneksi: %s",
+                        self.label, alasan or "(tanpa alasan)")
+            self._emit("server_disconnect", alasan)
+            # Jangan auto-reconnect: connect hanya atas perintah user.
+            self.status = BotStatus.offline
+            self._server_mutus = True
+            try:
+                self.disconnect()
+            except Exception:  # noqa: BLE001
+                pass
         elif t == G.SendTileTreeState:
             self._emit("tree_state", ext[:64])
 
