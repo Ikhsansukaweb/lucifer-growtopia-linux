@@ -294,30 +294,119 @@ class TutorialTask(_ZephyrBase):
 
     def __init__(self, bot: "Bot") -> None:
         super().__init__(bot)
-        self.jeda = 1.2
+        self.jeda = 1.0
         self.tahap = 0
+        self.aksi_terakhir = ""
+        self._last_dialog_sent = ""
+
+    def _handle_dialog(self) -> bool:
+        dlg = str(getattr(self.bot, "dialog_terakhir", "") or "").strip()
+        if not dlg or dlg == self._last_dialog_sent:
+            return False
+        # Parse dialog_name and first button/accept from Growtopia dialog markup
+        dname = ""
+        btn = ""
+        for line in dlg.splitlines():
+            parts = line.split("|")
+            if len(parts) >= 2 and parts[0] == "set_default_color":
+                continue
+            if "dialog_name" in line and not dname:
+                for i, p in enumerate(parts):
+                    if p == "dialog_name" and i + 1 < len(parts):
+                        dname = parts[i + 1]
+            if parts[0] in ("add_button", "add_button_with_icon") and len(parts) >= 2 and not btn:
+                btn = parts[1]
+        if not dname:
+            # Fallback: end_dialog|<name>|<cancel>|<accept>
+            for line in dlg.splitlines():
+                if line.startswith("end_dialog|"):
+                    parts = line.split("|")
+                    if len(parts) >= 2:
+                        dname = parts[1]
+                    break
+        if dname:
+            from .protocol import NetMessage as M  # noqa: PLC0415
+
+            pkt = f"action|dialog_return\ndialog_name|{dname}\n"
+            if btn:
+                pkt += f"buttonClicked|{btn}\n"
+            self._last_dialog_sent = dlg
+            self.aksi_terakhir = f"dialog:{dname}"
+            return self.bot.send_packet(int(M.GenericText), pkt)
+        return False
+
+    def _dekati(self, tx: int, ty: int) -> None:
+        bx, by = _tile_xy(self.bot)
+        if abs(bx - tx) <= 2 and abs(by - ty) <= 2:
+            return
+        path_mod = getattr(getattr(self.bot, "fitur", None), "path", None)
+        for ox, oy in ((0, -1), (-1, 0), (1, 0), (0, 1)):
+            gx, gy = tx + ox, ty + oy
+            if gx >= 0 and gy >= 0 and path_mod is not None and path_mod.jalan(gx, gy):
+                return
+        self.bot.moveTo(tx, max(0, ty - 1))
 
     def step(self) -> bool:
+        # 1. Jawab dialog tutorial/FTUE kalau ada
+        if self._handle_dialog():
+            return True
+
+        w = self.bot.world
+        if not w or not w.name or w.name.upper() == "EXIT":
+            self.aksi_terakhir = "wait_world"
+            return False
+
         bx, by = _tile_xy(self.bot)
-        if self.tahap == 0:
-            self.bot.moveTo(bx + 1, by)
-            self.tahap = 1
-            return True
-        if self.tahap == 1:
-            self.bot.hit(bx + 1, by)
-            self.tahap = 2
-            return True
-        if self.tahap == 2:
-            self.bot.place(bx + 1, by, ITEM_DIRT)
-            self.tahap = 3
-            return True
-        self.bot.collect(3)
-        self.tahap = 0
+        inv = getattr(self.bot, "inventory", None)
+        has_seed = bool(inv and inv.getItemCount(3) > 0)
+        has_dirt = bool(inv and inv.getItemCount(ITEM_DIRT) > 0)
+
+        # 2. Panen Dirt Seed yang sudah ready
+        for t in w.tiles:
+            if t.fg == 3 and t.ready:
+                self._dekati(t.x, t.y)
+                self.aksi_terakhir = f"harvest({t.x},{t.y})"
+                ok = self.bot.hit(t.x, t.y)
+                self.bot.collect(3)
+                return ok
+
+        # 3. Tanam Dirt Seed jika ada di inventory
+        if has_seed:
+            for t in w.tiles:
+                if t.fg == 0 and t.y + 1 < w.height:
+                    bawah = w.tile(t.x, t.y + 1)
+                    if bawah and bawah.fg in (ITEM_DIRT, 14):
+                        self._dekati(t.x, t.y)
+                        self.aksi_terakhir = f"plant({t.x},{t.y})"
+                        return self.bot.place(t.x, t.y, 3)
+
+        # 4. Pukul Dirt yang terjangkau untuk dapat seed/gems
+        if self.tahap % 3 != 2 or not has_dirt:
+            for t in w.tiles:
+                if t.fg == ITEM_DIRT and not t.is_locked and 1 <= t.x < w.width - 1:
+                    self._dekati(t.x, t.y)
+                    self.tahap += 1
+                    self.aksi_terakhir = f"break_dirt({t.x},{t.y})"
+                    ok = self.bot.hit(t.x, t.y)
+                    self.bot.collect(3)
+                    return ok
+
+        # 5. Taruh Dirt & kirim aksi FTUE tutorial
+        if has_dirt:
+            tx = min(max(1, bx + 1), max(1, w.width - 2))
+            self.tahap += 1
+            self.aksi_terakhir = f"place_dirt({tx},{by})"
+            return self.bot.place(tx, by, ITEM_DIRT)
+
+        self.bot.kirim("tutorialTaskQuestClicked")
+        self.bot.kirim("complete_seeddiary_tutorial")
+        self.tahap += 1
+        self.aksi_terakhir = "ftue_quest"
         return True
 
     def info(self) -> dict[str, Any]:
         d = super().info()
-        d["tahap"] = self.tahap
+        d.update({"tahap": self.tahap, "aksi": self.aksi_terakhir})
         return d
 
 
