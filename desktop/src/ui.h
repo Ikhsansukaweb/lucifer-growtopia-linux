@@ -70,11 +70,13 @@ private:
     void apply_css();
     void start_backend();
     GtkWidget *tab_bots();
+    GtkWidget *tab_list();
     GtkWidget *tab_executor();
     GtkWidget *tab_proxy();
     GtkWidget *tab_database();
     GtkWidget *tab_settings();
     GtkWidget *detail_page();
+    GtkWidget *detail_main();
     GtkWidget *detail_fitur();
     void build_sidebar(const std::string &pilih);
     void build_feature_page(const std::string &nama, const std::string &ket,
@@ -208,6 +210,9 @@ private:
     // bots
     GtkListStore *store_bots_ = nullptr;
     GtkWidget *view_bots_ = nullptr;
+    GtkWidget *fleet_list_ = nullptr;
+    GtkWidget *fleet_count_ = nullptr;
+    GtkWidget *entry_say_main_ = nullptr;
     GtkWidget *bots_bar_ = nullptr;
     GtkWidget *search_bots_ = nullptr;
     GtkWidget *entry_warp_ = nullptr;

@@ -401,286 +401,255 @@ static void add_col(GtkWidget *view, const char *title, int idx, int width) {
 }
 
 GtkWidget *App::tab_bots() {
-    bot_stack_ = gtk_stack_new();
-    gtk_stack_set_transition_type(GTK_STACK(bot_stack_),
-                                  GTK_STACK_TRANSITION_TYPE_CROSSFADE);
-    gtk_stack_set_transition_duration(GTK_STACK(bot_stack_), 140);
+    GtkWidget *body = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL);
+    gtk_paned_set_position(GTK_PANED(body), 255);
 
-    // ================= halaman 1: daftar bot =================
-    GtkWidget *v = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-    GtkStyleContext *pc = gtk_widget_get_style_context(v);
-    gtk_style_context_add_class(pc, "pane");
+    // ---- Left Fleet Sidebar ----
+    GtkWidget *fleet_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    gtk_style_context_add_class(gtk_widget_get_style_context(fleet_box), "pane");
+    gtk_widget_set_size_request(fleet_box, 240, -1);
+
+    GtkWidget *fhdr = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget *flbl = gtk_label_new("FLEET");
+    gtk_style_context_add_class(gtk_widget_get_style_context(flbl), "cardtitle");
+    gtk_widget_set_halign(flbl, GTK_ALIGN_START);
+    fleet_count_ = gtk_label_new("0 bots");
+    gtk_style_context_add_class(gtk_widget_get_style_context(fleet_count_), "dim");
+    gtk_widget_set_halign(fleet_count_, GTK_ALIGN_END);
+    gtk_box_pack_start(GTK_BOX(fhdr), flbl, TRUE, TRUE, 0);
+    gtk_box_pack_start(GTK_BOX(fhdr), fleet_count_, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(fleet_box), fhdr, FALSE, FALSE, 0);
+
+    GtkWidget *b_add_top = toolbtn("+ Add Bot", G_CALLBACK(on_add_bot), "primary");
+    gtk_widget_set_hexpand(b_add_top, TRUE);
+    gtk_box_pack_start(GTK_BOX(fleet_box), b_add_top, FALSE, FALSE, 0);
+
+    GtkWidget *srow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+    search_bots_ = gtk_search_entry_new();
+    gtk_entry_set_placeholder_text(GTK_ENTRY(search_bots_), "Search bots");
+    g_signal_connect(search_bots_, "search-changed", G_CALLBACK(on_refresh), this);
+    gtk_box_pack_start(GTK_BOX(srow), search_bots_, TRUE, TRUE, 0);
+    gtk_box_pack_start(GTK_BOX(srow), toolbtn("Clear", G_CALLBACK(+[](GtkButton *, gpointer self) {
+        auto *a = static_cast<App *>(self);
+        if (a->search_bots_) gtk_entry_set_text(GTK_ENTRY(a->search_bots_), "");
+        a->refresh();
+    }), "ghost"), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(fleet_box), srow, FALSE, FALSE, 0);
+
+    fleet_list_ = gtk_list_box_new();
+    gtk_list_box_set_selection_mode(GTK_LIST_BOX(fleet_list_), GTK_SELECTION_SINGLE);
+    g_signal_connect(fleet_list_, "row-selected", G_CALLBACK(+[](GtkListBox *, GtkListBoxRow *row, gpointer self) {
+        auto *a = static_cast<App *>(self);
+        if (!row || a->top_bot_syncing_) return;
+        const char *lbl = static_cast<const char *>(g_object_get_data(G_OBJECT(row), "bot_label"));
+        if (!lbl || !lbl[0] || a->aktif_ == lbl) return;
+        a->aktif_ = lbl;
+        a->chat_lines_ = 0;
+        std::string err;
+        a->post_ok("/api/bot/switch", "{\"label\":\"" + jesc(a->aktif_) + "\"}", &err);
+        a->refresh_detail();
+    }), this);
+    GtkWidget *fscroll = gtk_scrolled_window_new(nullptr, nullptr);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(fscroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_container_add(GTK_CONTAINER(fscroll), fleet_list_);
+    gtk_box_pack_start(GTK_BOX(fleet_box), fscroll, TRUE, TRUE, 0);
+
+    GtkWidget *fg = gtk_grid_new();
+    gtk_grid_set_row_spacing(GTK_GRID(fg), 6);
+    gtk_grid_set_column_spacing(GTK_GRID(fg), 6);
+    gtk_grid_set_column_homogeneous(GTK_GRID(fg), TRUE);
+    gtk_grid_attach(GTK_GRID(fg), toolbtn("Connect", G_CALLBACK(on_connect), "start"), 0, 0, 1, 1);
+    gtk_grid_attach(GTK_GRID(fg), toolbtn("Disconnect", G_CALLBACK(on_disconnect), "ghost"), 1, 0, 1, 1);
+    gtk_grid_attach(GTK_GRID(fg), toolbtn("Start All", G_CALLBACK(on_connect_semua), "ghost"), 0, 1, 1, 1);
+    gtk_grid_attach(GTK_GRID(fg), toolbtn("Stop All", G_CALLBACK(on_disconnect_semua), "danger"), 1, 1, 1, 1);
+    gtk_box_pack_start(GTK_BOX(fleet_box), fg, FALSE, FALSE, 0);
+
+    GtkWidget *b_rm = toolbtn("Remove Bot", G_CALLBACK(on_del_bot), "danger");
+    gtk_widget_set_hexpand(b_rm, TRUE);
+    gtk_box_pack_start(GTK_BOX(fleet_box), b_rm, FALSE, FALSE, 0);
+
+    gtk_paned_pack1(GTK_PANED(body), fleet_box, FALSE, FALSE);
+    gtk_paned_pack2(GTK_PANED(body), detail_page(), TRUE, FALSE);
+    return body;
+}
+
+GtkWidget *App::tab_list() {
+    GtkWidget *v = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    gtk_style_context_add_class(gtk_widget_get_style_context(v), "pane");
 
     GtkWidget *bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
-    gtk_box_pack_start(GTK_BOX(bar), toolbtn("+ Tambah Bot", G_CALLBACK(on_add_bot), "primary"), FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(bar), toolbtn("Ambil Token HP", G_CALLBACK(on_token_hp), "ghost"), FALSE, FALSE, 0);
-    GtkWidget *spacer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-    gtk_widget_set_hexpand(spacer, TRUE);
-    gtk_box_pack_start(GTK_BOX(bar), spacer, TRUE, TRUE, 0);
-
-    search_bots_ = gtk_search_entry_new();
-    gtk_entry_set_placeholder_text(GTK_ENTRY(search_bots_), "Cari bot…");
-    gtk_widget_set_size_request(search_bots_, 220, -1);
-    g_signal_connect(search_bots_, "search-changed", G_CALLBACK(on_refresh), this);
-    gtk_box_pack_start(GTK_BOX(bar), search_bots_, FALSE, FALSE, 0);
-    header_sub_ = gtk_label_new("0 bot");
-    gtk_style_context_add_class(gtk_widget_get_style_context(header_sub_), "dim");
-    gtk_box_pack_start(GTK_BOX(bar), header_sub_, FALSE, FALSE, 6);
-    header_status_ = gtk_label_new("â  offline");
-    gtk_widget_set_name(header_status_, "statuspill");
-    gtk_box_pack_start(GTK_BOX(bar), header_status_, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(bar), toolbtn("Segarkan", G_CALLBACK(on_refresh), "ghost"), FALSE, FALSE, 0);
-    // Tanpa headerbar: Hyprland tidak memakai dekorasi server-side, jadi
-    // tombol minimize/exit disediakan sendiri di toolbar.
-    // Ikon simbolik, bukan karakter teks: font sistem sering tak punya
-    // glyph "—"/"✕" sehingga tampil kotak tofu.
-    GtkWidget *b_min = gtk_button_new_from_icon_name("window-minimize-symbolic",
-                                                     GTK_ICON_SIZE_BUTTON);
-    GtkWidget *b_close = gtk_button_new_from_icon_name("window-close-symbolic",
-                                                       GTK_ICON_SIZE_BUTTON);
-    gtk_style_context_add_class(gtk_widget_get_style_context(b_min), "ghost");
-    gtk_style_context_add_class(gtk_widget_get_style_context(b_close), "danger");
-    g_signal_connect(b_min, "clicked", G_CALLBACK(on_minimize), this);
-    g_signal_connect(b_close, "clicked", G_CALLBACK(on_quit), this);
-    gtk_box_pack_start(GTK_BOX(bar), b_min, FALSE, FALSE, 8);
-    gtk_box_pack_start(GTK_BOX(bar), b_close, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(bar), toolbtn("Select All", G_CALLBACK(on_pilih_semua), "ghost"), FALSE, FALSE, 0);
+    GtkWidget *multi = gtk_check_button_new_with_label("Multi-Select");
+    gtk_style_context_add_class(gtk_widget_get_style_context(multi), "dim");
+    g_signal_connect(multi, "toggled", G_CALLBACK(on_multi_select), this);
+    gtk_box_pack_start(GTK_BOX(bar), multi, FALSE, FALSE, 4);
+    gtk_box_pack_start(GTK_BOX(bar), toolbtn("Connect", G_CALLBACK(on_connect), "start"), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(bar), toolbtn("Disconnect", G_CALLBACK(on_disconnect), "ghost"), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(bar), toolbtn("Start All", G_CALLBACK(on_connect_semua), "ghost"), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(bar), toolbtn("Stop All", G_CALLBACK(on_disconnect_semua), "danger"), FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(v), bar, FALSE, FALSE, 0);
 
-    GtkWidget *body = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL);
-    gtk_paned_set_position(GTK_PANED(body), 258);
-    gtk_box_pack_start(GTK_BOX(v), body, TRUE, TRUE, 12);
-
-    // ---- panel kiri ala Lucifer ----
-    GtkWidget *kiri = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
-    gtk_widget_set_size_request(kiri, -1, -1);
-    GtkStyleContext *kc = gtk_widget_get_style_context(kiri);
-    gtk_style_context_add_class(kc, "card");
-
-    GtkWidget *lk = gtk_label_new("AKSI");
-    gtk_widget_set_halign(lk, GTK_ALIGN_START);
-    GtkStyleContext *lkc = gtk_widget_get_style_context(lk);
-    gtk_style_context_add_class(lkc, "cardtitle");
-    gtk_box_pack_start(GTK_BOX(kiri), lk, FALSE, FALSE, 0);
-
-    GtkWidget *b_all = toolbtn("Pilih Semua", G_CALLBACK(on_pilih_semua), "ghost");
-    gtk_widget_set_hexpand(b_all, TRUE);
-    gtk_box_pack_start(GTK_BOX(kiri), b_all, FALSE, FALSE, 0);
-
-    GtkWidget *multi = gtk_check_button_new_with_label("Multi-Select");
-    GtkStyleContext *mc = gtk_widget_get_style_context(multi);
-    gtk_style_context_add_class(mc, "dim");
-    g_signal_connect(multi, "toggled", G_CALLBACK(on_multi_select), this);
-    gtk_box_pack_start(GTK_BOX(kiri), multi, FALSE, FALSE, 0);
-
-    gtk_box_pack_start(GTK_BOX(kiri), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL),
-                       FALSE, FALSE, 4);
-
-    GtkWidget *lac0 = gtk_label_new("KONTROL");
-    gtk_widget_set_halign(lac0, GTK_ALIGN_START);
-    GtkStyleContext *lac0c = gtk_widget_get_style_context(lac0);
-    gtk_style_context_add_class(lac0c, "cardtitle");
-    gtk_box_pack_start(GTK_BOX(kiri), lac0, FALSE, FALSE, 0);
-
-    GtkWidget *b_conn = toolbtn("Connect", G_CALLBACK(on_connect), "ghost");
-    GtkWidget *b_disc = toolbtn("Disconnect", G_CALLBACK(on_disconnect), "ghost");
-    GtkWidget *b_conn_all = toolbtn("Connect Semua", G_CALLBACK(on_connect_semua), "ghost");
-    GtkWidget *b_disc_all = toolbtn("Disconnect Semua", G_CALLBACK(on_disconnect_semua), "ghost");
-    // Dua kolom: panel kiri dulu setinggi > layar 768 sehingga tombol bawah
-    // tidak kelihatan. Grid 2x2 memotong tinggi hampir separuh.
-    GtkWidget *grid_kontrol = gtk_grid_new();
-    gtk_grid_set_row_spacing(GTK_GRID(grid_kontrol), 6);
-    gtk_grid_set_column_spacing(GTK_GRID(grid_kontrol), 6);
-    gtk_grid_set_column_homogeneous(GTK_GRID(grid_kontrol), TRUE);
-    gtk_widget_set_hexpand(b_conn, TRUE);
-    gtk_widget_set_hexpand(b_disc, TRUE);
-    gtk_widget_set_hexpand(b_conn_all, TRUE);
-    gtk_widget_set_hexpand(b_disc_all, TRUE);
-    gtk_grid_attach(GTK_GRID(grid_kontrol), b_conn, 0, 0, 1, 1);
-    gtk_grid_attach(GTK_GRID(grid_kontrol), b_disc, 1, 0, 1, 1);
-    gtk_grid_attach(GTK_GRID(grid_kontrol), b_conn_all, 0, 1, 1, 1);
-    gtk_grid_attach(GTK_GRID(grid_kontrol), b_disc_all, 1, 1, 1, 1);
-    gtk_box_pack_start(GTK_BOX(kiri), grid_kontrol, FALSE, FALSE, 0);
-
-    // Grid arah gerak: satu klik = satu langkah tile bot terpilih.
-    GtkWidget *grid = gtk_grid_new();
-    gtk_grid_set_row_spacing(GTK_GRID(grid), 2);
-    gtk_grid_set_column_spacing(GTK_GRID(grid), 2);
-    struct { const char *lbl; const char *arah; int cx, cy; } panah[] = {
-        {"↑", "up", 1, 0}, {"←", "left", 0, 1},
-        {"↓", "down", 1, 1}, {"→", "right", 2, 1},
-    };
-    for (auto &p : panah) {
-        GtkWidget *b = toolbtn(p.lbl, G_CALLBACK(on_move), "ghost");
-        gtk_widget_set_size_request(b, 46, 32);
-        g_object_set_data_full(G_OBJECT(b), "arah", g_strdup(p.arah), g_free);
-        gtk_grid_attach(GTK_GRID(grid), b, p.cx, p.cy, 1, 1);
-    }
-    gtk_widget_set_halign(grid, GTK_ALIGN_CENTER);
-    gtk_box_pack_start(GTK_BOX(kiri), grid, FALSE, FALSE, 2);
-
-    // Warp: nama dunia di ketik, Enter / tombol = kirim ke bot terpilih.
-    GtkWidget *bwarp = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
-    entry_warp_ = gtk_entry_new();
-    gtk_entry_set_placeholder_text(GTK_ENTRY(entry_warp_), "nama dunia");
-    g_signal_connect(entry_warp_, "activate", G_CALLBACK(on_warp), this);
-    gtk_box_pack_start(GTK_BOX(bwarp), entry_warp_, TRUE, TRUE, 0);
-    gtk_box_pack_start(GTK_BOX(bwarp), toolbtn("Warp", G_CALLBACK(on_warp), "ghost"),
-                       FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(kiri), bwarp, FALSE, FALSE, 0);
-
-    // Respawn + ambil objek di badan. Respawn = `action|respawn`, paket yang
-    // sama dengan tombol respawn di klien asli.
-    GtkWidget *baksi = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
-    GtkWidget *b_resp = toolbtn("Respawn", G_CALLBACK(on_respawn), "ghost");
-    GtkWidget *b_coll = toolbtn("Collect", G_CALLBACK(on_collect), "ghost");
-    GtkWidget *b_prof = toolbtn("Profil", G_CALLBACK(on_profil), "ghost");
-    gtk_widget_set_hexpand(b_resp, TRUE);
-    gtk_widget_set_hexpand(b_coll, TRUE);
-    gtk_widget_set_hexpand(b_prof, TRUE);
-    gtk_box_pack_start(GTK_BOX(baksi), b_resp, TRUE, TRUE, 0);
-    gtk_box_pack_start(GTK_BOX(baksi), b_coll, TRUE, TRUE, 0);
-    gtk_box_pack_start(GTK_BOX(baksi), b_prof, TRUE, TRUE, 0);
-    gtk_box_pack_start(GTK_BOX(kiri), baksi, FALSE, FALSE, 0);
-
-    gtk_box_pack_start(GTK_BOX(kiri), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL),
-                       FALSE, FALSE, 4);
-
-    GtkWidget *la = gtk_label_new("AKUN");
-    gtk_widget_set_halign(la, GTK_ALIGN_START);
-    GtkStyleContext *lac = gtk_widget_get_style_context(la);
-    gtk_style_context_add_class(lac, "cardtitle");
-    gtk_box_pack_start(GTK_BOX(kiri), la, FALSE, FALSE, 0);
-
-    GtkWidget *b_add = toolbtn("Tambah Bot", G_CALLBACK(on_add_bot), "ghost");
-    GtkWidget *b_del = toolbtn("Hapus Bot", G_CALLBACK(on_del_bot), "ghost");
-    GtkWidget *b_tok = toolbtn("Token dari HP", G_CALLBACK(on_token_hp), "ghost");
-    GtkWidget *grid_akun = gtk_grid_new();
-    gtk_grid_set_row_spacing(GTK_GRID(grid_akun), 6);
-    gtk_grid_set_column_spacing(GTK_GRID(grid_akun), 6);
-    gtk_grid_set_column_homogeneous(GTK_GRID(grid_akun), TRUE);
-    gtk_widget_set_hexpand(b_add, TRUE);
-    gtk_widget_set_hexpand(b_del, TRUE);
-    gtk_widget_set_hexpand(b_tok, TRUE);
-    gtk_grid_attach(GTK_GRID(grid_akun), b_add, 0, 0, 1, 1);
-    gtk_grid_attach(GTK_GRID(grid_akun), b_del, 1, 0, 1, 1);
-    gtk_grid_attach(GTK_GRID(grid_akun), b_tok, 0, 1, 2, 1);
-    gtk_box_pack_start(GTK_BOX(kiri), grid_akun, FALSE, FALSE, 0);
-
-    // Panel kiri isinya banyak (AKSI/KONTROL/AKUN); tanpa scroll, tinggi
-    // natural-nya memaksa window lebih tinggi dari layar sehingga tombol
-    // paling bawah terpotong. ScrolledWindow = tinggi minimum kecil.
-    GtkWidget *kiri_sc = gtk_scrolled_window_new(nullptr, nullptr);
-    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(kiri_sc),
-                                   GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(kiri_sc), FALSE);
-    gtk_container_add(GTK_CONTAINER(kiri_sc), kiri);
-    gtk_paned_pack1(GTK_PANED(body), kiri_sc, FALSE, FALSE);
-
-    // ---- tabel ----
-    GtkWidget *kanan = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-    gtk_widget_set_margin_start(kanan, 4);
-    gtk_paned_pack2(GTK_PANED(body), kanan, TRUE, FALSE);
-
-    // Kolom terakhir (10) = boolean centang, bukan teks.
     store_bots_ = gtk_list_store_new(11, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING,
                                      G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING,
                                      G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING,
                                      G_TYPE_STRING, G_TYPE_BOOLEAN);
     view_bots_ = gtk_tree_view_new_with_model(GTK_TREE_MODEL(store_bots_));
     gtk_tree_view_set_grid_lines(GTK_TREE_VIEW(view_bots_), GTK_TREE_VIEW_GRID_LINES_NONE);
-    // MALADY sengaja tepat di sebelah LEVEL: status sakit (surgeon) hanya
-    // masuk akal dibaca bersama level karakter.
-    const char *judul[] = {"BOT", "NAMA", "LEVEL", "MALADY", "PING", "STATUS",
-                           "PROXY", "DUNIA", "POSISI", "GEMS"};
+    const char *judul[] = {"BOT", "NAME", "LEVEL", "MALADY", "PING", "STATUS",
+                           "PROXY", "WORLD", "POS", "GEMS"};
     const int lebar[] = {110, 130, 52, 130, 58, 110, 170, 120, 70, 62};
-    // Kolom centang paling kiri: penanda bot mana yang ikut dikontrol.
     {
         GtkCellRenderer *r = gtk_cell_renderer_toggle_new();
         g_signal_connect(r, "toggled", G_CALLBACK(on_toggle_bot), this);
         GtkTreeViewColumn *c = gtk_tree_view_column_new_with_attributes(
-            "PILIH", r, "active", 10, nullptr);
-        gtk_tree_view_column_set_min_width(c, 54);
+            "SEL", r, "active", 10, nullptr);
+        gtk_tree_view_column_set_min_width(c, 50);
         gtk_tree_view_append_column(GTK_TREE_VIEW(view_bots_), c);
     }
     for (int i = 0; i < 10; ++i) add_col(view_bots_, judul[i], i, lebar[i]);
-    // Klik = pilih bot (bisa banyak). Dobel-klik / Enter = buka halaman detail.
-    // Dulu `cursor-changed` langsung membuka detail, jadi mustahil memilih
-    // beberapa bot sekaligus untuk dikontrol bersama.
-    g_signal_connect(view_bots_, "row-activated", G_CALLBACK(on_open_bot), this);
     g_signal_connect(view_bots_, "cursor-changed", G_CALLBACK(on_bot_select), this);
 
     GtkWidget *scroll = gtk_scrolled_window_new(nullptr, nullptr);
-    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
-                                   GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
     gtk_container_add(GTK_CONTAINER(scroll), view_bots_);
-    gtk_box_pack_start(GTK_BOX(kanan), scroll, TRUE, TRUE, 0);
+    gtk_box_pack_start(GTK_BOX(v), scroll, TRUE, TRUE, 0);
 
     bots_bar_ = gtk_label_new("Online 0   ·   Offline 0   ·   Total 0   ·   Gems 0");
     gtk_widget_set_halign(bots_bar_, GTK_ALIGN_START);
-    GtkStyleContext *bc = gtk_widget_get_style_context(bots_bar_);
-    gtk_style_context_add_class(bc, "dim");
-    gtk_widget_set_margin_start(bots_bar_, 2);
-    gtk_widget_set_margin_top(bots_bar_, 8);
-    gtk_box_pack_start(GTK_BOX(kanan), bots_bar_, FALSE, FALSE, 0);
-
-    gtk_stack_add_named(GTK_STACK(bot_stack_), v, "daftar");
-    gtk_stack_add_named(GTK_STACK(bot_stack_), detail_page(), "detail");
-    // Buka langsung workspace detail jika sudah ada bot, dan tetap bisa klik
-    // switcher di top bar kapan saja tanpa balik ke tabel.
-    gtk_stack_set_visible_child_name(GTK_STACK(bot_stack_), "detail");
-    return bot_stack_;
+    gtk_style_context_add_class(gtk_widget_get_style_context(bots_bar_), "dim");
+    gtk_box_pack_start(GTK_BOX(v), bots_bar_, FALSE, FALSE, 0);
+    return v;
 }
 
-// ------------------------------------------------------ detail satu bot ---
+GtkWidget *App::detail_main() {
+    GtkWidget *scroll = gtk_scrolled_window_new(nullptr, nullptr);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_style_context_add_class(gtk_widget_get_style_context(scroll), "plain");
+
+    GtkWidget *cols = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 14);
+    gtk_style_context_add_class(gtk_widget_get_style_context(cols), "pane");
+    gtk_box_set_homogeneous(GTK_BOX(cols), TRUE);
+    gtk_container_add(GTK_CONTAINER(scroll), cols);
+
+    GtkWidget *col_l = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
+    GtkWidget *info_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+
+    GtkWidget *btn_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_box_pack_start(GTK_BOX(btn_row), toolbtn("Connect", G_CALLBACK(on_connect), "start"), TRUE, TRUE, 0);
+    gtk_box_pack_start(GTK_BOX(btn_row), toolbtn("Disconnect", G_CALLBACK(on_disconnect), "ghost"), TRUE, TRUE, 0);
+    gtk_box_pack_start(GTK_BOX(info_box), btn_row, FALSE, FALSE, 0);
+
+    detail_info_ = gtk_label_new("Select a bot from Fleet sidebar.");
+    gtk_label_set_xalign(GTK_LABEL(detail_info_), 0.0);
+    gtk_label_set_yalign(GTK_LABEL(detail_info_), 0.0);
+    gtk_label_set_selectable(GTK_LABEL(detail_info_), TRUE);
+    gtk_label_set_line_wrap(GTK_LABEL(detail_info_), TRUE);
+    gtk_box_pack_start(GTK_BOX(info_box), detail_info_, TRUE, TRUE, 4);
+
+    gtk_box_pack_start(GTK_BOX(info_box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 2);
+
+    entry_warp_ = gtk_entry_new();
+    gtk_entry_set_placeholder_text(GTK_ENTRY(entry_warp_), "World name");
+    g_signal_connect(entry_warp_, "activate", G_CALLBACK(on_warp), this);
+    gtk_box_pack_start(GTK_BOX(info_box), entry_warp_, FALSE, FALSE, 0);
+    GtkWidget *b_join = toolbtn("Join World", G_CALLBACK(on_warp), "primary");
+    gtk_widget_set_hexpand(b_join, TRUE);
+    gtk_box_pack_start(GTK_BOX(info_box), b_join, FALSE, FALSE, 0);
+
+    gtk_box_pack_start(GTK_BOX(col_l), card("Bot Information", info_box), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(cols), col_l, TRUE, TRUE, 0);
+
+    GtkWidget *col_r = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
+    GtkWidget *mov_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+
+    GtkWidget *mhdr = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    gtk_box_pack_start(GTK_BOX(mhdr), toolbtn("Respawn", G_CALLBACK(on_respawn), "ghost"), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(mhdr), toolbtn("Collect", G_CALLBACK(on_collect), "ghost"), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(mhdr), toolbtn("Profile", G_CALLBACK(on_profil), "ghost"), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(mov_box), mhdr, FALSE, FALSE, 0);
+
+    GtkWidget *dpad = gtk_grid_new();
+    gtk_grid_set_row_spacing(GTK_GRID(dpad), 6);
+    gtk_grid_set_column_spacing(GTK_GRID(dpad), 6);
+    gtk_widget_set_halign(dpad, GTK_ALIGN_CENTER);
+    auto dbtn = [&](const char *lbl, const char *dir, int c, int r) {
+        GtkWidget *b = gtk_button_new_with_label(lbl);
+        gtk_widget_set_size_request(b, 56, 34);
+        g_object_set_data_full(G_OBJECT(b), "arah", g_strdup(dir), g_free);
+        g_signal_connect(b, "clicked", G_CALLBACK(on_move), this);
+        gtk_grid_attach(GTK_GRID(dpad), b, c, r, 1, 1);
+    };
+    dbtn("↑", "up", 1, 0);
+    dbtn("←", "left", 0, 1);
+    dbtn("→", "right", 2, 1);
+    dbtn("↓", "down", 1, 2);
+    gtk_box_pack_start(GTK_BOX(mov_box), dpad, FALSE, FALSE, 4);
+
+    GtkWidget *srow2 = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    entry_say_main_ = gtk_entry_new();
+    gtk_entry_set_placeholder_text(GTK_ENTRY(entry_say_main_), "Say...");
+    auto send_say = +[](GtkWidget *, gpointer self) {
+        auto *a = static_cast<App *>(self);
+        if (!a->entry_say_main_ || a->aktif_.empty()) return;
+        std::string txt = gtk_entry_get_text(GTK_ENTRY(a->entry_say_main_));
+        if (txt.empty()) return;
+        std::string err;
+        a->post_ok("/api/command", "{\"command\":\"say " + jesc(a->aktif_) + " " + jesc(txt) + "\"}", &err);
+        gtk_entry_set_text(GTK_ENTRY(a->entry_say_main_), "");
+    };
+    g_signal_connect(entry_say_main_, "activate", G_CALLBACK(send_say), this);
+    gtk_box_pack_start(GTK_BOX(srow2), entry_say_main_, TRUE, TRUE, 0);
+    gtk_box_pack_start(GTK_BOX(srow2), toolbtn("Send", G_CALLBACK(send_say), "primary"), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(mov_box), srow2, FALSE, FALSE, 0);
+
+    gtk_box_pack_start(GTK_BOX(col_r), card("Movement", mov_box), FALSE, FALSE, 0);
+
+    GtkWidget *qbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_box_pack_start(GTK_BOX(qbox), toolbtn("Token from HP", G_CALLBACK(on_token_hp), "ghost"), TRUE, TRUE, 0);
+    gtk_box_pack_start(GTK_BOX(qbox), toolbtn("Stop All Tasks", G_CALLBACK(+[](GtkButton *, gpointer self) {
+        auto *a = static_cast<App *>(self);
+        if (a->aktif_.empty()) return;
+        std::string err;
+        a->post_ok("/api/feature", "{\"label\":\"" + jesc(a->aktif_) + "\",\"feature\":\"stop_all\"}", &err);
+        a->refresh();
+    }), "danger"), TRUE, TRUE, 0);
+    gtk_box_pack_start(GTK_BOX(col_r), card("Quick Actions", qbox), FALSE, FALSE, 0);
+
+    gtk_box_pack_start(GTK_BOX(cols), col_r, TRUE, TRUE, 0);
+    return scroll;
+}
+
 GtkWidget *App::detail_page() {
     GtkWidget *v = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     GtkStyleContext *pc = gtk_widget_get_style_context(v);
     gtk_style_context_add_class(pc, "pane");
 
-    // ---- kepala: daftar bot + nama bot + tombol ----
     GtkWidget *bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_pack_start(GTK_BOX(bar), toolbtn("Daftar Bot", G_CALLBACK(on_back_bots), "ghost"),
-                       FALSE, FALSE, 0);
-
     detail_judul_ = gtk_label_new("—");
     gtk_widget_set_name(detail_judul_, "botjudul");
     gtk_box_pack_start(GTK_BOX(bar), detail_judul_, FALSE, FALSE, 4);
-
-    detail_sub_ = gtk_label_new("");
-    GtkStyleContext *sc = gtk_widget_get_style_context(detail_sub_);
-    gtk_style_context_add_class(sc, "dim");
-    gtk_box_pack_start(GTK_BOX(bar), detail_sub_, FALSE, FALSE, 0);
 
     GtkWidget *sp = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
     gtk_widget_set_hexpand(sp, TRUE);
     gtk_box_pack_start(GTK_BOX(bar), sp, TRUE, TRUE, 0);
 
-    gtk_box_pack_start(GTK_BOX(bar), toolbtn("Connect", G_CALLBACK(on_connect), "ghost"),
-                       FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(bar), toolbtn("Disconnect", G_CALLBACK(on_disconnect), "ghost"),
-                       FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(bar), toolbtn("Hapus", G_CALLBACK(on_del_bot), "danger"),
-                       FALSE, FALSE, 0);
+    detail_sub_ = gtk_label_new("");
+    GtkStyleContext *sc = gtk_widget_get_style_context(detail_sub_);
+    gtk_style_context_add_class(sc, "dim");
+    gtk_box_pack_start(GTK_BOX(bar), detail_sub_, FALSE, FALSE, 4);
     gtk_box_pack_start(GTK_BOX(v), bar, FALSE, FALSE, 0);
 
     detail_notebook_ = gtk_notebook_new();
     gtk_notebook_set_show_border(GTK_NOTEBOOK(detail_notebook_), FALSE);
-    gtk_box_pack_start(GTK_BOX(v), detail_notebook_, TRUE, TRUE, 12);
+    gtk_box_pack_start(GTK_BOX(v), detail_notebook_, TRUE, TRUE, 8);
 
-    gtk_notebook_append_page(GTK_NOTEBOOK(detail_notebook_), detail_fitur(),
-                             gtk_label_new("Mod Menu"));
-    gtk_notebook_append_page(GTK_NOTEBOOK(detail_notebook_), detail_map(),
-                             gtk_label_new("Dunia"));
-    gtk_notebook_append_page(GTK_NOTEBOOK(detail_notebook_), detail_console(),
-                             gtk_label_new("Console"));
-    gtk_notebook_append_page(GTK_NOTEBOOK(detail_notebook_), detail_chat(),
-                             gtk_label_new("Chat"));
-    gtk_notebook_append_page(GTK_NOTEBOOK(detail_notebook_), detail_inv(),
-                             gtk_label_new("Inventaris"));
-    gtk_notebook_append_page(GTK_NOTEBOOK(detail_notebook_), detail_paket(),
-                             gtk_label_new("Paket"));
-    gtk_notebook_append_page(GTK_NOTEBOOK(detail_notebook_), detail_info(),
-                             gtk_label_new("Info"));
+    gtk_notebook_append_page(GTK_NOTEBOOK(detail_notebook_), detail_main(), gtk_label_new("Main"));
+    gtk_notebook_append_page(GTK_NOTEBOOK(detail_notebook_), detail_fitur(), gtk_label_new("Automation"));
+    gtk_notebook_append_page(GTK_NOTEBOOK(detail_notebook_), detail_map(), gtk_label_new("World"));
+    gtk_notebook_append_page(GTK_NOTEBOOK(detail_notebook_), detail_console(), gtk_label_new("Console"));
+    gtk_notebook_append_page(GTK_NOTEBOOK(detail_notebook_), detail_chat(), gtk_label_new("Chat"));
+    gtk_notebook_append_page(GTK_NOTEBOOK(detail_notebook_), detail_inv(), gtk_label_new("Inventory"));
+    gtk_notebook_append_page(GTK_NOTEBOOK(detail_notebook_), detail_paket(), gtk_label_new("Packets"));
     return v;
 }
 
@@ -1163,59 +1132,34 @@ void App::build_ui() {
     }
     g_signal_connect(window_, "destroy", G_CALLBACK(on_destroy), this);
 
-    // ---- Zephyr-style Top Bar: brand + quick bot switcher + quick actions ----
+    // ---- Clean Top Bar: brand + global status + window controls ----
     GtkWidget *root_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     GtkWidget *topbar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     gtk_widget_set_margin_start(topbar, 12);
     gtk_widget_set_margin_end(topbar, 12);
-    gtk_widget_set_margin_top(topbar, 8);
-    gtk_widget_set_margin_bottom(topbar, 8);
+    gtk_widget_set_margin_top(topbar, 6);
+    gtk_widget_set_margin_bottom(topbar, 6);
 
     GtkWidget *brand = gtk_label_new("LUCIFER LINUX");
     gtk_widget_set_name(brand, "brand");
     gtk_box_pack_start(GTK_BOX(topbar), brand, FALSE, FALSE, 4);
 
-    combo_top_bot_ = gtk_combo_box_text_new();
-    gtk_widget_set_size_request(combo_top_bot_, 200, -1);
-    g_signal_connect(combo_top_bot_, "changed", G_CALLBACK(+[](GtkComboBox *cb, gpointer self) {
-        auto *a = static_cast<App *>(self);
-        if (a->top_bot_syncing_) return;
-        gchar *txt = gtk_combo_box_text_get_active_text(GTK_COMBO_BOX_TEXT(cb));
-        if (!txt) return;
-        std::string sel(txt);
-        g_free(txt);
-        if (sel.empty() || sel == a->aktif_) return;
-        a->aktif_ = sel;
-        a->refresh();
-    }), this);
-    gtk_box_pack_start(GTK_BOX(topbar), combo_top_bot_, FALSE, FALSE, 0);
-
     header_status_ = gtk_label_new("●  offline");
     gtk_widget_set_name(header_status_, "statuspill");
-    gtk_box_pack_start(GTK_BOX(topbar), header_status_, FALSE, FALSE, 2);
+    gtk_box_pack_start(GTK_BOX(topbar), header_status_, FALSE, FALSE, 4);
 
     GtkWidget *tb_sp = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
     gtk_widget_set_hexpand(tb_sp, TRUE);
     gtk_box_pack_start(GTK_BOX(topbar), tb_sp, TRUE, TRUE, 0);
 
-    gtk_box_pack_start(GTK_BOX(topbar), toolbtn("Connect", G_CALLBACK(on_connect), "start"), FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(topbar), toolbtn("Disconnect", G_CALLBACK(on_disconnect), "ghost"), FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(topbar), toolbtn("+ Bot", G_CALLBACK(on_add_bot), "primary"), FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(topbar), toolbtn("Mod Menu", G_CALLBACK(+[](GtkButton *, gpointer self) {
-        auto *a = static_cast<App *>(self);
-        if (a->aktif_.empty()) return;
-        if (a->notebook_) gtk_notebook_set_current_page(GTK_NOTEBOOK(a->notebook_), 0);
-        if (a->bot_stack_) gtk_stack_set_visible_child_name(GTK_STACK(a->bot_stack_), "detail");
-        if (a->detail_notebook_) gtk_notebook_set_current_page(GTK_NOTEBOOK(a->detail_notebook_), 0);
-        a->refresh();
-    }), "ghost"), FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(topbar), toolbtn("Stop All", G_CALLBACK(+[](GtkButton *, gpointer self) {
-        auto *a = static_cast<App *>(self);
-        if (a->aktif_.empty()) return;
-        std::string err;
-        a->post_ok("/api/feature", "{\"label\":\"" + jesc(a->aktif_) + "\",\"feature\":\"stop_all\"}", &err);
-        a->refresh();
-    }), "danger"), FALSE, FALSE, 0);
+    GtkWidget *b_min = gtk_button_new_from_icon_name("window-minimize-symbolic", GTK_ICON_SIZE_BUTTON);
+    GtkWidget *b_close = gtk_button_new_from_icon_name("window-close-symbolic", GTK_ICON_SIZE_BUTTON);
+    gtk_style_context_add_class(gtk_widget_get_style_context(b_min), "ghost");
+    gtk_style_context_add_class(gtk_widget_get_style_context(b_close), "danger");
+    g_signal_connect(b_min, "clicked", G_CALLBACK(on_minimize), this);
+    g_signal_connect(b_close, "clicked", G_CALLBACK(on_quit), this);
+    gtk_box_pack_start(GTK_BOX(topbar), b_min, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(topbar), b_close, FALSE, FALSE, 0);
 
     notebook_ = gtk_notebook_new();
     gtk_notebook_set_show_border(GTK_NOTEBOOK(notebook_), FALSE);
@@ -1225,6 +1169,7 @@ void App::build_ui() {
     gtk_container_add(GTK_CONTAINER(window_), root_box);
 
     gtk_notebook_append_page(GTK_NOTEBOOK(notebook_), tab_bots(), gtk_label_new("Bots"));
+    gtk_notebook_append_page(GTK_NOTEBOOK(notebook_), tab_list(), gtk_label_new("List"));
     gtk_notebook_append_page(GTK_NOTEBOOK(notebook_), tab_executor(), gtk_label_new("Executor"));
     gtk_notebook_append_page(GTK_NOTEBOOK(notebook_), tab_proxy(), gtk_label_new("Proxy"));
     gtk_notebook_append_page(GTK_NOTEBOOK(notebook_), tab_database(), gtk_label_new("Database"));

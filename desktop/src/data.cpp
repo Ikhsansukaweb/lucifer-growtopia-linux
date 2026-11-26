@@ -238,17 +238,43 @@ void App::refresh_bots() {
 
     if (combo_proxy_bot_) isi_combo(combo_proxy_bot_, combo);
     if (aktif_.empty() && !combo.empty()) aktif_ = combo[0];
-    if (combo_top_bot_) {
+    if (fleet_count_) {
+        char fbuf[32];
+        std::snprintf(fbuf, sizeof fbuf, "%zu bots", combo.size());
+        gtk_label_set_text(GTK_LABEL(fleet_count_), fbuf);
+    }
+    if (fleet_list_) {
         top_bot_syncing_ = true;
-        isi_combo(combo_top_bot_, combo);
-        if (!aktif_.empty()) {
-            for (size_t i = 0; i < combo.size(); ++i) {
-                if (combo[i] == aktif_) {
-                    gtk_combo_box_set_active(GTK_COMBO_BOX(combo_top_bot_), static_cast<gint>(i));
-                    break;
-                }
-            }
+        GList *ch = gtk_container_get_children(GTK_CONTAINER(fleet_list_));
+        for (GList *it = ch; it; it = it->next) gtk_widget_destroy(GTK_WIDGET(it->data));
+        g_list_free(ch);
+        GtkListBoxRow *sel_row = nullptr;
+        JsonArray *bots = json_object_has_member(o, "bots") ? json_object_get_array_member(o, "bots") : nullptr;
+        for (guint i = 0; i < (bots ? json_array_get_length(bots) : 0); ++i) {
+            JsonObject *b = jobj(json_array_get_element(bots, i));
+            if (!b) continue;
+            std::string lbl = jstr(b, "label");
+            std::string st = jstr(b, "status");
+            std::string wr = jstr(b, "world");
+            if (!filter.empty() && lbl.find(filter) == std::string::npos && wr.find(filter) == std::string::npos) continue;
+            GtkWidget *row = gtk_list_box_row_new();
+            g_object_set_data_full(G_OBJECT(row), "bot_label", g_strdup(lbl.c_str()), g_free);
+            GtkWidget *rb = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+            GtkWidget *ln = gtk_label_new(lbl.c_str());
+            gtk_label_set_ellipsize(GTK_LABEL(ln), PANGO_ELLIPSIZE_END);
+            gtk_widget_set_halign(ln, GTK_ALIGN_START);
+            std::string tag = (st == "online") ? (wr.empty() ? "online" : wr) : st;
+            GtkWidget *ls = gtk_label_new(tag.c_str());
+            gtk_style_context_add_class(gtk_widget_get_style_context(ls), st == "online" ? "status-online" : "dim");
+            gtk_widget_set_halign(ls, GTK_ALIGN_END);
+            gtk_box_pack_start(GTK_BOX(rb), ln, TRUE, TRUE, 0);
+            gtk_box_pack_start(GTK_BOX(rb), ls, FALSE, FALSE, 0);
+            gtk_container_add(GTK_CONTAINER(row), rb);
+            gtk_widget_show_all(row);
+            gtk_list_box_insert(GTK_LIST_BOX(fleet_list_), row, -1);
+            if (lbl == aktif_) sel_row = GTK_LIST_BOX_ROW(row);
         }
+        if (sel_row) gtk_list_box_select_row(GTK_LIST_BOX(fleet_list_), sel_row);
         top_bot_syncing_ = false;
     }
 
