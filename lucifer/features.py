@@ -943,6 +943,8 @@ class AutoCollect:
         self.item_disable: list[int] = []   # collectfilter_itemdisabletake
         self.nilai = 0            # filter_collect_valuetake
         self.inventory_check = False
+        self.ignore_gems = False
+        self.ignore_essences = False
         self.debug_area = False
         self.debug = False
         self.aktif = False
@@ -958,13 +960,17 @@ class AutoCollect:
             interval = 0
         else:
             interval = self.delay
-        if not self.item_id and not pakai_tile:
+        if not self.item_id and not pakai_tile and not self.ignore_gems and not self.ignore_essences:
             n = self.bot.collect(range_=self.radius, interval=interval)
             self.total += n
             return n
-        # filter: item tertentu dan/atau tile sasaran
+        # filter: item tertentu, ignore gems/essences, dan/atau tile sasaran
         n = 0
         for d in list(self.bot.world.dropped):
+            if self.ignore_gems and d.item_id == 112:
+                continue
+            if self.ignore_essences and d.item_id in (5024, 5026, 5028, 5030):
+                continue
             if self.item_id and d.item_id != self.item_id:
                 continue
             if d.item_id in self.item_disable:
@@ -2492,6 +2498,8 @@ SKEMA_FITUR: list[dict] = [
             {"kunci": 'delay', "label": 'Delay', "tipe": 'angka', "min": 100, "maks": 60000, "langkah": 100},
             {"kunci": 'faster', "label": 'Fast take', "tipe": 'toggle'},
             {"kunci": 'check', "label": 'Check before take', "tipe": 'toggle'},
+            {"kunci": 'ignore_gems', "label": 'Ignore Gems', "tipe": 'toggle'},
+            {"kunci": 'ignore_essences', "label": 'Ignore Essences', "tipe": 'toggle'},
             {"kunci": 'inventory_check', "label": 'Inventory check', "tipe": 'toggle'},
             {"kunci": 'debug_area', "label": 'Debug area', "tipe": 'toggle'},
             {"kunci": 'debug', "label": 'Debug take', "tipe": 'toggle'},

@@ -484,6 +484,9 @@ class Bot:
         self.auto_leave_on_admin = False
         self.auto_leave_on_mod = False
         self.auto_tutorial = True
+        self.auto_reconnect = False
+        self.reconnect_delay = 10
+        self.owner_growid = ""
         self.legit_mode = False
         self.move_interval = 0
         self.move_range = 3

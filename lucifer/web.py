@@ -831,6 +831,15 @@ class Handler(BaseHTTPRequestHandler):
                 "pick_world": af.pick_world,
                 "pick_mode": af.pick_mode,
             },
+            "prefs": {
+                "auto_reconnect": bool(getattr(bot, "auto_reconnect", True)),
+                "reconnect_delay": int(getattr(bot, "reconnect_delay", 10)),
+                "owner_growid": str(getattr(bot, "owner_growid", "")),
+                "autocollect": bool(getattr(fb.autocollect, "aktif", False)),
+                "ignore_gems": bool(getattr(fb.autocollect, "ignore_gems", False)),
+                "ignore_essences": bool(getattr(fb.autocollect, "ignore_essences", False)),
+                "collect_range": int(getattr(fb.autocollect, "radius", 3)),
+            },
             "chat": bot.chat.terakhir(200),
             "console": bot.console.contents[-300:],
             "inventory": self._inventori(bot.label).get("items", [])[:120],
@@ -1400,6 +1409,41 @@ class Handler(BaseHTTPRequestHandler):
                     aktif[kat["fitur"]] = bool(status)
             self._json({"ok": True, "skema": skema_fitur(), "nilai": nilai,
                         "aktif": aktif})
+        elif path == "/api/growscan":
+            bot = self._bot(self._query().get("label", ""))
+            if bot is None or not getattr(bot, "world", None):
+                self._json({"ok": True, "tiles": 0, "seeds": 0, "drops": 0, "gems": 0, "items": []})
+                return
+            w = bot.world
+            only_gems = self._query().get("only_gems", "") in ("1", "true", "True")
+            counts: dict[int, int] = {}
+            seeds = 0
+            filled = 0
+            for t in getattr(w, "tiles", []):
+                if t.fg or t.bg:
+                    filled += 1
+                if t.fg and getattr(t, "ready", False) is not None and t.fg % 2 == 1:
+                    seeds += 1
+                if not only_gems and t.fg:
+                    counts[t.fg] = counts.get(t.fg, 0) + 1
+            gems = 0
+            drops = list(getattr(w, "dropped", []))
+            for d in drops:
+                if d.item_id == 112:
+                    gems += int(getattr(d, "count", 1) or 1)
+                if not only_gems or d.item_id == 112:
+                    counts[d.item_id] = counts.get(d.item_id, 0) + int(getattr(d, "count", 1) or 1)
+            db = getattr(self.runner, "items", None)
+            top = []
+            for iid, cnt in sorted(counts.items(), key=lambda x: -x[1])[:25]:
+                nm = db.nama(iid) if db and hasattr(db, "nama") else f"Item #{iid}"
+                top.append({"id": iid, "name": nm, "count": cnt})
+            self._json({"ok": True, "world": w.name, "tiles": filled, "seeds": seeds,
+                        "drops": len(drops), "gems": gems, "items": top})
+        elif path == "/api/presets":
+            pf = Path(self.runner.config.data_dir) / "presets.json" if self.runner else None
+            data = json.loads(pf.read_text(encoding="utf-8")) if pf and pf.exists() else {}
+            self._json({"ok": True, "presets": data})
         elif path == "/health":
             self._json({"ok": True, "running": bool(self.runner and not self.runner._stop.is_set())})
         else:
@@ -1412,7 +1456,8 @@ class Handler(BaseHTTPRequestHandler):
                         "/api/push/ltoken", "/api/account/delete",
                         "/api/feature",
                         "/api/script/save", "/api/script/delete",
-                        "/api/bot/switch", "/api/proxy", "/api/proxies",
+                        "/api/bot/switch", "/api/bot/prefs", "/api/presets",
+                        "/api/proxy", "/api/proxies",
                         "/api/connect", "/api/disconnect"):
             self._json({"error": "tidak ditemukan"}, 404)
             return
@@ -1577,6 +1622,69 @@ class Handler(BaseHTTPRequestHandler):
                     self._json({"ok": True, "aktif": label})
                 else:
                     self._json({"ok": False, "error": f"bot '{label}' tidak ada"})
+
+            elif path == "/api/bot/prefs":
+                bot = self._bot(str(payload.get("label") or ""))
+                if bot is None:
+                    self._json({"ok": False, "error": "bot tidak ditemukan"}, 404)
+                    return
+                if "auto_reconnect" in payload:
+                    bot.auto_reconnect = bool(payload["auto_reconnect"])
+                if "reconnect_delay" in payload:
+                    bot.reconnect_delay = max(2, int(payload["reconnect_delay"]))
+                if "owner_growid" in payload:
+                    bot.owner_growid = str(payload["owner_growid"] or "").strip()
+                ac = bot.fitur.autocollect
+                if "ignore_gems" in payload:
+                    ac.ignore_gems = bool(payload["ignore_gems"])
+                if "ignore_essences" in payload:
+                    ac.ignore_essences = bool(payload["ignore_essences"])
+                if "collect_range" in payload:
+                    ac.radius = max(1, min(15, int(payload["collect_range"])))
+                if "autocollect" in payload:
+                    if bool(payload["autocollect"]):
+                        ac.start()
+                    else:
+                        ac.stop()
+                self._json({"ok": True})
+
+            elif path == "/api/presets":
+                pf = Path(self.runner.config.data_dir) / "presets.json"
+                data = json.loads(pf.read_text(encoding="utf-8")) if pf.exists() else {}
+                aksi = str(payload.get("action") or "save")
+                nama = str(payload.get("name") or "").strip()
+                if aksi == "delete" and nama in data:
+                    data.pop(nama, None)
+                    pf.write_text(json.dumps(data, indent=2), encoding="utf-8")
+                    self._json({"ok": True, "presets": data})
+                elif aksi == "apply":
+                    bot = self._bot(str(payload.get("label") or ""))
+                    if bot and nama in data:
+                        for fk, kv in data[nama].items():
+                            obj = getattr(bot.fitur, fk, None)
+                            if obj and isinstance(kv, dict):
+                                for k, v in kv.items():
+                                    if hasattr(obj, k):
+                                        setattr(obj, k, v)
+                    self._json({"ok": True})
+                elif nama:
+                    bot = self._bot(str(payload.get("label") or ""))
+                    snap = {}
+                    if bot:
+                        fb = bot.fitur
+                        for zname in getattr(fb, "_zephyr_names", ()):
+                            obj = getattr(fb, zname, None)
+                            if obj:
+                                snap[zname] = {
+                                    k: v for k, v in vars(obj).items()
+                                    if isinstance(v, (bool, int, float, str)) and not k.startswith("_")
+                                }
+                    data[nama] = snap
+                    pf.parent.mkdir(parents=True, exist_ok=True)
+                    pf.write_text(json.dumps(data, indent=2), encoding="utf-8")
+                    self._json({"ok": True, "presets": data})
+                else:
+                    self._json({"ok": False, "error": "nama preset kosong"})
 
             elif path == "/api/script/save":
                 nama = str(payload.get("name") or "").strip()

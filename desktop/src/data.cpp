@@ -163,6 +163,7 @@ void App::refresh() {
     refresh_bots();
     refresh_proxies();
     refresh_scripts();
+    refresh_presets();
     refresh_detail();
 }
 
@@ -416,23 +417,167 @@ void App::refresh_detail() {
 
     refresh_detail_chat();
     refresh_detail_inv();
-    if (detail_info_ && st) {
-        char buf[1024];
-        std::snprintf(buf, sizeof buf,
-                      "label      : %s\nnama       : %s\nstatus     : %s\n"
-                      "ping       : %ld ms\nserver     : %s\ndunia      : %s (%s)\n"
-                      "pemain     : %ld\ntile       : %ld\nlevel      : %ld\n"
-                      "malady     : %s\ngems       : %ld\nproxy      : %s\n"
-                      "waktu aktif: %s",
-                      aktif_.c_str(), nama.c_str(), status.c_str(),
-                      jint(st, "ping"), jstr(st, "server").c_str(),
-                      dunia.c_str(), jstr(st, "world_size").c_str(),
-                      jint(st, "players"), jint(st, "tiles"), jint(st, "level"),
-                      jstr(st, "malady").empty() ? "—" : jstr(st, "malady").c_str(),
-                      jint(st, "gems"),
-                      jstr(st, "proxy").empty() ? "—" : jstr(st, "proxy").c_str(),
-                      jstr(st, "active_time").c_str());
-        gtk_label_set_text(GTK_LABEL(detail_info_), buf);
+    if (st) {
+        std::string st_txt = status.empty() ? "offline" : status;
+        if (st_txt == "online" && !dunia.empty()) st_txt = "In World";
+        if (kv_status_) gtk_label_set_text(GTK_LABEL(kv_status_), st_txt.c_str());
+        if (kv_activity_) {
+            std::string act = "idle";
+            if (json_object_has_member(o, "status_fitur")) {
+                JsonObject *sf = jobj(json_object_get_member(o, "status_fitur"));
+                if (sf) {
+                    GList *ks = json_object_get_members(sf);
+                    for (GList *it = ks; it; it = it->next) {
+                        const char *fn = static_cast<const char *>(it->data);
+                        JsonObject *fv = jobj(json_object_get_member(sf, fn));
+                        if (fv && jbool(fv, "aktif")) { act = fn; break; }
+                    }
+                    g_list_free(ks);
+                }
+            }
+            gtk_label_set_text(GTK_LABEL(kv_activity_), act.c_str());
+        }
+        if (kv_user_) gtk_label_set_text(GTK_LABEL(kv_user_), nama.empty() ? aktif_.c_str() : nama.c_str());
+        if (kv_world_) {
+            std::string wtxt = dunia.empty() ? "—" : dunia;
+            std::string pos = jstr(st, "pos");
+            if (!pos.empty() && !dunia.empty()) wtxt += " (" + pos + ")";
+            gtk_label_set_text(GTK_LABEL(kv_world_), wtxt.c_str());
+        }
+        if (kv_players_) gtk_label_set_text(GTK_LABEL(kv_players_), std::to_string(jint(st, "players")).c_str());
+        if (kv_ping_) gtk_label_set_text(GTK_LABEL(kv_ping_), (std::to_string(jint(st, "ping")) + " ms").c_str());
+        if (kv_gems_) gtk_label_set_text(GTK_LABEL(kv_gems_), std::to_string(jint(st, "gems")).c_str());
+        if (kv_level_) gtk_label_set_text(GTK_LABEL(kv_level_), std::to_string(jint(st, "level")).c_str());
+        if (kv_malady_) {
+            std::string mal = jstr(st, "malady");
+            gtk_label_set_text(GTK_LABEL(kv_malady_), mal.empty() ? "—" : mal.c_str());
+        }
+        if (kv_uptime_) {
+            std::string up = jstr(st, "active_time");
+            gtk_label_set_text(GTK_LABEL(kv_uptime_), up.empty() ? "0s" : up.c_str());
+        }
+    }
+    if (json_object_has_member(o, "prefs")) {
+        JsonObject *pr = jobj(json_object_get_member(o, "prefs"));
+        if (pr) {
+            prefs_syncing_ = true;
+            if (sw_auto_reconnect_) gtk_switch_set_active(GTK_SWITCH(sw_auto_reconnect_), jbool(pr, "auto_reconnect"));
+            if (spin_reconnect_delay_) gtk_spin_button_set_value(GTK_SPIN_BUTTON(spin_reconnect_delay_), static_cast<double>(jint(pr, "reconnect_delay")));
+            if (entry_owner_growid_ && !gtk_widget_has_focus(entry_owner_growid_)) {
+                gtk_entry_set_text(GTK_ENTRY(entry_owner_growid_), jstr(pr, "owner_growid").c_str());
+            }
+            if (sw_autocollect_) gtk_switch_set_active(GTK_SWITCH(sw_autocollect_), jbool(pr, "autocollect"));
+            if (sw_ignore_gems_) gtk_switch_set_active(GTK_SWITCH(sw_ignore_gems_), jbool(pr, "ignore_gems"));
+            if (sw_ignore_essences_) gtk_switch_set_active(GTK_SWITCH(sw_ignore_essences_), jbool(pr, "ignore_essences"));
+            if (spin_collect_range_) gtk_spin_button_set_value(GTK_SPIN_BUTTON(spin_collect_range_), static_cast<double>(jint(pr, "collect_range")));
+            prefs_syncing_ = false;
+        }
+    }
+    json_object_unref(o);
+}
+
+void App::sync_prefs() {
+    if (prefs_syncing_ || aktif_.empty()) return;
+    char body[512];
+    std::string owner = entry_owner_growid_ ? gtk_entry_get_text(GTK_ENTRY(entry_owner_growid_)) : "";
+    std::snprintf(body, sizeof body,
+                  "{\"label\":\"%s\",\"auto_reconnect\":%s,\"reconnect_delay\":%d,"
+                  "\"owner_growid\":\"%s\",\"autocollect\":%s,\"ignore_gems\":%s,"
+                  "\"ignore_essences\":%s,\"collect_range\":%d}",
+                  jesc(aktif_).c_str(),
+                  (sw_auto_reconnect_ && gtk_switch_get_active(GTK_SWITCH(sw_auto_reconnect_))) ? "true" : "false",
+                  spin_reconnect_delay_ ? gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(spin_reconnect_delay_)) : 10,
+                  jesc(owner).c_str(),
+                  (sw_autocollect_ && gtk_switch_get_active(GTK_SWITCH(sw_autocollect_))) ? "true" : "false",
+                  (sw_ignore_gems_ && gtk_switch_get_active(GTK_SWITCH(sw_ignore_gems_))) ? "true" : "false",
+                  (sw_ignore_essences_ && gtk_switch_get_active(GTK_SWITCH(sw_ignore_essences_))) ? "true" : "false",
+                  spin_collect_range_ ? gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(spin_collect_range_)) : 3);
+    std::string err;
+    post_ok("/api/bot/prefs", body, &err);
+}
+
+void App::refresh_growscan() {
+    if (aktif_.empty() || !gs_list_) return;
+    bool og = sw_gs_only_gems_ && gtk_switch_get_active(GTK_SWITCH(sw_gs_only_gems_));
+    JsonObject *o = get_obj("/api/growscan?label=" + aktif_ + (og ? "&only_gems=1" : ""));
+    if (!o) return;
+    if (gs_summary_) {
+        char buf[160];
+        std::snprintf(buf, sizeof buf, "Tiles: %ld · Seeds: %ld · Drops: %ld · Gems: %ld",
+                      jint(o, "tiles"), jint(o, "seeds"), jint(o, "drops"), jint(o, "gems"));
+        gtk_label_set_text(GTK_LABEL(gs_summary_), buf);
+    }
+    GList *ch = gtk_container_get_children(GTK_CONTAINER(gs_list_));
+    for (GList *it = ch; it; it = it->next) gtk_widget_destroy(GTK_WIDGET(it->data));
+    g_list_free(ch);
+    if (json_object_has_member(o, "items")) {
+        JsonArray *arr = json_object_get_array_member(o, "items");
+        guint n = arr ? json_array_get_length(arr) : 0;
+        for (guint i = 0; i < n; ++i) {
+            JsonObject *it = jobj(json_array_get_element(arr, i));
+            if (!it) continue;
+            GtkWidget *row = gtk_list_box_row_new();
+            GtkWidget *hb = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+            GtkWidget *ln = gtk_label_new(jstr(it, "name").c_str());
+            gtk_label_set_ellipsize(GTK_LABEL(ln), PANGO_ELLIPSIZE_END);
+            gtk_widget_set_halign(ln, GTK_ALIGN_START);
+            GtkWidget *lc = gtk_label_new(std::to_string(jint(it, "count")).c_str());
+            gtk_style_context_add_class(gtk_widget_get_style_context(lc), "dim");
+            gtk_widget_set_halign(lc, GTK_ALIGN_END);
+            gtk_box_pack_start(GTK_BOX(hb), ln, TRUE, TRUE, 0);
+            gtk_box_pack_start(GTK_BOX(hb), lc, FALSE, FALSE, 0);
+            gtk_container_add(GTK_CONTAINER(row), hb);
+            gtk_widget_show_all(row);
+            gtk_list_box_insert(GTK_LIST_BOX(gs_list_), row, -1);
+        }
+    }
+    json_object_unref(o);
+}
+
+void App::refresh_presets() {
+    if (!preset_list_) return;
+    JsonObject *o = get_obj("/api/presets");
+    if (!o) return;
+    GList *ch = gtk_container_get_children(GTK_CONTAINER(preset_list_));
+    for (GList *it = ch; it; it = it->next) gtk_widget_destroy(GTK_WIDGET(it->data));
+    g_list_free(ch);
+    if (json_object_has_member(o, "presets")) {
+        JsonObject *pr = jobj(json_object_get_member(o, "presets"));
+        if (pr) {
+            GList *ks = json_object_get_members(pr);
+            for (GList *it = ks; it; it = it->next) {
+                const char *nm = static_cast<const char *>(it->data);
+                GtkWidget *row = gtk_list_box_row_new();
+                GtkWidget *hb = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+                GtkWidget *ln = gtk_label_new(nm);
+                gtk_widget_set_halign(ln, GTK_ALIGN_START);
+                gtk_box_pack_start(GTK_BOX(hb), ln, TRUE, TRUE, 0);
+                GtkWidget *ba = toolbtn("Apply", G_CALLBACK(+[](GtkButton *b, gpointer self) {
+                    auto *a = static_cast<App *>(self);
+                    const char *pnm = static_cast<const char *>(g_object_get_data(G_OBJECT(b), "preset_name"));
+                    if (!pnm || a->aktif_.empty()) return;
+                    std::string err;
+                    a->post_ok("/api/presets", "{\"action\":\"apply\",\"name\":\"" + jesc(pnm) + "\",\"label\":\"" + jesc(a->aktif_) + "\"}", &err);
+                    a->refresh_detail();
+                }), "start");
+                g_object_set_data_full(G_OBJECT(ba), "preset_name", g_strdup(nm), g_free);
+                GtkWidget *bd = toolbtn("Delete", G_CALLBACK(+[](GtkButton *b, gpointer self) {
+                    auto *a = static_cast<App *>(self);
+                    const char *pnm = static_cast<const char *>(g_object_get_data(G_OBJECT(b), "preset_name"));
+                    if (!pnm) return;
+                    std::string err;
+                    a->post_ok("/api/presets", "{\"action\":\"delete\",\"name\":\"" + jesc(pnm) + "\"}", &err);
+                    a->refresh_presets();
+                }), "danger");
+                g_object_set_data_full(G_OBJECT(bd), "preset_name", g_strdup(nm), g_free);
+                gtk_box_pack_start(GTK_BOX(hb), ba, FALSE, FALSE, 0);
+                gtk_box_pack_start(GTK_BOX(hb), bd, FALSE, FALSE, 0);
+                gtk_container_add(GTK_CONTAINER(row), hb);
+                gtk_widget_show_all(row);
+                gtk_list_box_insert(GTK_LIST_BOX(preset_list_), row, -1);
+            }
+            g_list_free(ks);
+        }
     }
     json_object_unref(o);
 }
@@ -461,8 +606,10 @@ void App::refresh_detail_chat() {
         if (static_cast<int>(n) != chat_lines_) {
             chat_lines_ = static_cast<int>(n);
             isi_textview(view_chat_, teks);
-            g_idle_add(pulihkan_gulir,
-                       new GulirSimpan{gulir_bawah(view_chat_), 1e9});
+            if (!sw_chat_autoscroll_ || gtk_switch_get_active(GTK_SWITCH(sw_chat_autoscroll_))) {
+                g_idle_add(pulihkan_gulir,
+                           new GulirSimpan{gulir_bawah(view_chat_), 1e9});
+            }
         }
     }
     json_object_unref(o);
@@ -1321,9 +1468,11 @@ gboolean App::bootstrap(gpointer self) {
 gboolean App::on_tick(gpointer self) {
     auto *a = static_cast<App *>(self);
     a->refresh_bots();
-    a->refresh_detail_chat();
-    a->refresh_detail_paket();
-    if (++a->tick_n_ % 4 == 0) a->refresh_detail_map();
+    a->refresh_detail();
+    if (++a->tick_n_ % 4 == 0) {
+        a->refresh_detail_map();
+        a->refresh_growscan();
+    }
     return TRUE;
 }
 
