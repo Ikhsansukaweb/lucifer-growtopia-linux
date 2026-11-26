@@ -382,7 +382,7 @@ void App::refresh_detail() {
         char buf[256];
         std::snprintf(buf, sizeof buf, "%s · %s · %s", nama.c_str(),
                       status.empty() ? "offline" : status.c_str(),
-                      dunia.empty() ? "di luar dunia" : dunia.c_str());
+                      dunia.empty() ? "No World" : dunia.c_str());
         gtk_label_set_text(GTK_LABEL(detail_sub_), buf);
     }
 

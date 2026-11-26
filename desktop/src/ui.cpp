@@ -525,6 +525,7 @@ GtkWidget *App::tab_list() {
 GtkWidget *App::detail_main() {
     GtkWidget *scroll = gtk_scrolled_window_new(nullptr, nullptr);
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(scroll), FALSE);
     gtk_style_context_add_class(gtk_widget_get_style_context(scroll), "plain");
 
     GtkWidget *cols = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 14);
@@ -555,7 +556,7 @@ GtkWidget *App::detail_main() {
     gtk_box_pack_start(GTK_BOX(info_box), btn_row, FALSE, FALSE, 0);
 
     GtkWidget *kvgrid = gtk_grid_new();
-    gtk_grid_set_row_spacing(GTK_GRID(kvgrid), 5);
+    gtk_grid_set_row_spacing(GTK_GRID(kvgrid), 3);
     gtk_grid_set_column_spacing(GTK_GRID(kvgrid), 12);
     add_kv(kvgrid, 0, "Status", &kv_status_);
     add_kv(kvgrid, 1, "Activity", &kv_activity_);
@@ -589,7 +590,10 @@ GtkWidget *App::detail_main() {
     gtk_widget_set_halign(l_ar, GTK_ALIGN_START);
     gtk_widget_set_hexpand(l_ar, TRUE);
     sw_auto_reconnect_ = gtk_switch_new();
-    gtk_switch_set_active(GTK_SWITCH(sw_auto_reconnect_), TRUE);
+    gtk_widget_set_halign(sw_auto_reconnect_, GTK_ALIGN_END);
+    gtk_widget_set_valign(sw_auto_reconnect_, GTK_ALIGN_CENTER);
+    gtk_widget_set_hexpand(sw_auto_reconnect_, FALSE);
+    gtk_switch_set_active(GTK_SWITCH(sw_auto_reconnect_), FALSE);
     g_signal_connect(sw_auto_reconnect_, "notify::active", G_CALLBACK(+[](GObject *, GParamSpec *, gpointer self) {
         static_cast<App *>(self)->sync_prefs();
     }), this);
@@ -680,6 +684,9 @@ GtkWidget *App::detail_main() {
         gtk_widget_set_halign(l, GTK_ALIGN_START);
         gtk_widget_set_hexpand(l, TRUE);
         *out = gtk_switch_new();
+        gtk_widget_set_halign(*out, GTK_ALIGN_END);
+        gtk_widget_set_valign(*out, GTK_ALIGN_CENTER);
+        gtk_widget_set_hexpand(*out, FALSE);
         g_signal_connect(*out, "notify::active", G_CALLBACK(+[](GObject *, GParamSpec *, gpointer self) {
             static_cast<App *>(self)->sync_prefs();
         }), this);
