@@ -586,26 +586,39 @@ void App::refresh_detail_chat() {
     if (aktif_.empty() || !view_chat_) return;
     JsonObject *o = get_obj("/api/chat?label=" + aktif_);
     if (!o) return;
-    std::string teks;
     if (json_object_has_member(o, "chat")) {
         JsonArray *arr = json_object_get_array_member(o, "chat");
         guint n = arr ? json_array_get_length(arr) : 0;
-        for (guint i = 0; i < n; ++i) {
-            JsonObject *c = jobj(json_array_get_element(arr, i));
-            if (!c) continue;
-            std::string jenis = jstr(c, "jenis");
-            teks += jstr(c, "ts");
-            teks += "  ";
-            if (jenis == "sendiri") teks += "[aku] ";
-            teks += jstr(c, "pengirim");
-            teks += ": ";
-            teks += jstr(c, "teks");
-            teks += "\n";
-        }
-        // hanya tulis ulang kalau jumlah baris berubah
         if (static_cast<int>(n) != chat_lines_) {
             chat_lines_ = static_cast<int>(n);
-            isi_textview(view_chat_, teks);
+            GtkTextBuffer *buf = gtk_text_view_get_buffer(GTK_TEXT_VIEW(view_chat_));
+            GtkTextTagTable *tt = gtk_text_buffer_get_tag_table(buf);
+            auto ensure_tag = [&](const char *name, const char *fg, bool bold = false) {
+                if (gtk_text_tag_table_lookup(tt, name)) return;
+                gtk_text_buffer_create_tag(buf, name, "foreground", fg,
+                                           "weight", bold ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL, nullptr);
+            };
+            ensure_tag("ts", "#64748b", false);
+            ensure_tag("self", "#22c55e", true);
+            ensure_tag("sys", "#f59e0b", true);
+            ensure_tag("sender", "#f87171", true);
+            ensure_tag("msg", "#e6eaf2", false);
+
+            gtk_text_buffer_set_text(buf, "", 0);
+            GtkTextIter end;
+            gtk_text_buffer_get_end_iter(buf, &end);
+            for (guint i = 0; i < n; ++i) {
+                JsonObject *c = jobj(json_array_get_element(arr, i));
+                if (!c) continue;
+                std::string jenis = jstr(c, "jenis");
+                std::string ts = jstr(c, "ts") + "  ";
+                std::string snd = (jenis == "sendiri" ? "[YOU] " : "") + jstr(c, "pengirim") + ": ";
+                std::string msg = jstr(c, "teks") + "\n";
+                gtk_text_buffer_insert_with_tags_by_name(buf, &end, ts.c_str(), -1, "ts", nullptr);
+                const char *stag = (jenis == "sendiri") ? "self" : (jenis == "sistem" ? "sys" : "sender");
+                gtk_text_buffer_insert_with_tags_by_name(buf, &end, snd.c_str(), -1, stag, nullptr);
+                gtk_text_buffer_insert_with_tags_by_name(buf, &end, msg.c_str(), -1, "msg", nullptr);
+            }
             if (!sw_chat_autoscroll_ || gtk_switch_get_active(GTK_SWITCH(sw_chat_autoscroll_))) {
                 g_idle_add(pulihkan_gulir,
                            new GulirSimpan{gulir_bawah(view_chat_), 1e9});
@@ -1469,6 +1482,7 @@ gboolean App::on_tick(gpointer self) {
     auto *a = static_cast<App *>(self);
     a->refresh_bots();
     a->refresh_detail();
+    a->refresh_detail_paket();
     if (++a->tick_n_ % 4 == 0) {
         a->refresh_detail_map();
         a->refresh_growscan();
