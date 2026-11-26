@@ -881,8 +881,32 @@ GtkWidget *App::detail_map() {
     gtk_widget_set_hexpand(peta_area_, TRUE);
     gtk_widget_set_vexpand(peta_area_, TRUE);
     g_signal_connect(peta_area_, "draw", G_CALLBACK(on_map_draw), this);
-    gtk_widget_add_events(peta_area_, GDK_POINTER_MOTION_MASK | GDK_LEAVE_NOTIFY_MASK);
+    gtk_widget_add_events(peta_area_, GDK_POINTER_MOTION_MASK | GDK_LEAVE_NOTIFY_MASK | GDK_BUTTON_PRESS_MASK);
     g_signal_connect(peta_area_, "motion-notify-event", G_CALLBACK(on_map_motion), this);
+    g_signal_connect(peta_area_, "button-press-event", G_CALLBACK(+[](GtkWidget *, GdkEventButton *ev, gpointer self) -> gboolean {
+        auto *a = static_cast<App *>(self);
+        if (ev->button != 1 || a->aktif_.empty() || a->peta_w_ <= 0 || a->peta_h_ <= 0) return FALSE;
+        double S = a->peta_S_ > 0 ? a->peta_S_ : 32;
+        int tx = static_cast<int>((ev->x - a->peta_offx_) / S);
+        int ty = static_cast<int>((ev->y - a->peta_offy_) / S);
+        if (tx < 0 || ty < 0 || tx >= a->peta_w_ || ty >= a->peta_h_) return FALSE;
+        if (a->map_note_) {
+            char buf[96];
+            std::snprintf(buf, sizeof buf, "Walking to (%d, %d)...", tx, ty);
+            gtk_label_set_text(GTK_LABEL(a->map_note_), buf);
+        }
+        std::string base = a->http_.base();
+        std::string lbl = a->aktif_;
+        std::thread([base, lbl, tx, ty]() {
+            Http h(base);
+            char body[256];
+            std::snprintf(body, sizeof body,
+                          "{\"label\":\"%s\",\"feature\":\"pathfinder\",\"action\":\"start\",\"options\":{\"x\":%d,\"y\":%d}}",
+                          jesc(lbl).c_str(), tx, ty);
+            h.post("/api/feature", body);
+        }).detach();
+        return TRUE;
+    }), this);
     gtk_box_pack_start(GTK_BOX(bingkai), peta_area_, TRUE, TRUE, 0);
     gtk_box_pack_start(GTK_BOX(v), bingkai, TRUE, TRUE, 0);
 
