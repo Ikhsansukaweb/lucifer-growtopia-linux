@@ -103,7 +103,7 @@ headerbar button.titlebutton {
 headerbar button.titlebutton:hover { background-color: #262e3f; color: #e6eaf2; }
 headerbar button.titlebutton.close:hover { background-color: #ef4444; color: #ffffff; }
 
-#brand { font-weight: 800; font-size: 15px; letter-spacing: 2px; color: #3b82f6; }
+#brand { font-weight: 800; font-size: 15px; letter-spacing: 2px; color: #e5484d; }
 #botjudul { font-size: 16px; font-weight: 800; color: #ffffff; }
 #brand span { color: #e6eaf2; font-weight: 600; letter-spacing: .4px; }
 #statuspill {
@@ -138,7 +138,7 @@ notebook > header > tabs > tab {
 notebook > header > tabs > tab:hover { color: #e6eaf2; background-color: #1a1f2b; }
 notebook > header > tabs > tab:checked {
   color: #ffffff;
-  border-bottom: 2px solid #3b82f6;
+  border-bottom: 2px solid #e5484d;
   background-color: #1a1f2b;
 }
 notebook stack { background-color: #0f1117; }
@@ -167,9 +167,9 @@ list row {
 }
 list row:hover { background-color: #1e2534; color: #ffffff; }
 list row:selected {
-  background-color: #1e293b;
+  background-color: #26181c;
   color: #ffffff;
-  border-left: 3px solid #3b82f6;
+  border-left: 3px solid #e5484d;
 }
 paned > separator { background-color: #262e3f; min-width: 1px; }
 
@@ -188,8 +188,8 @@ button {
 }
 button:hover { background-color: #283042; border-color: #3f4c66; color: #ffffff; }
 button:active { background-color: #171c26; }
-button.primary { background-color: #3b82f6; border-color: #3b82f6; color: #ffffff; }
-button.primary:hover { background-color: #60a5fa; border-color: #60a5fa; }
+button.primary { background-color: #e5484d; border-color: #e5484d; color: #ffffff; }
+button.primary:hover { background-color: #f05a5f; border-color: #f05a5f; }
 button.start { background-color: #16a34a; border-color: #16a34a; color: #ffffff; }
 button.start:hover { background-color: #22c55e; border-color: #22c55e; }
 button.ghost { background-color: transparent; border-color: #2f394d; color: #94a3b8; }
@@ -208,7 +208,7 @@ entry, searchentry, spinbutton {
   min-height: 24px;
   box-shadow: none;
 }
-entry:focus, searchentry:focus, spinbutton:focus-within { border-color: #3b82f6; }
+entry:focus, searchentry:focus, spinbutton:focus-within { border-color: #e5484d; }
 entry placeholder { color: #5c6673; }
 switch {
   background-color: #283042;
@@ -217,7 +217,7 @@ switch {
   min-width: 44px;
   min-height: 22px;
 }
-switch:checked { background-color: #3b82f6; border-color: #3b82f6; }
+switch:checked { background-color: #e5484d; border-color: #e5484d; }
 switch slider { background-color: #f8fafc; border-radius: 99px; min-width: 18px; min-height: 18px; }
 
 /* ---- tabel ---- */
@@ -625,7 +625,9 @@ GtkWidget *App::tab_bots() {
 
     gtk_stack_add_named(GTK_STACK(bot_stack_), v, "daftar");
     gtk_stack_add_named(GTK_STACK(bot_stack_), detail_page(), "detail");
-    gtk_stack_set_visible_child_name(GTK_STACK(bot_stack_), "daftar");
+    // Buka langsung workspace detail jika sudah ada bot, dan tetap bisa klik
+    // switcher di top bar kapan saja tanpa balik ke tabel.
+    gtk_stack_set_visible_child_name(GTK_STACK(bot_stack_), "detail");
     return bot_stack_;
 }
 
@@ -635,9 +637,9 @@ GtkWidget *App::detail_page() {
     GtkStyleContext *pc = gtk_widget_get_style_context(v);
     gtk_style_context_add_class(pc, "pane");
 
-    // ---- kepala: kembali + nama bot + tombol ----
+    // ---- kepala: daftar bot + nama bot + tombol ----
     GtkWidget *bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_pack_start(GTK_BOX(bar), toolbtn("← Bots", G_CALLBACK(on_back_bots), "ghost"),
+    gtk_box_pack_start(GTK_BOX(bar), toolbtn("Daftar Bot", G_CALLBACK(on_back_bots), "ghost"),
                        FALSE, FALSE, 0);
 
     detail_judul_ = gtk_label_new("—");
@@ -1169,7 +1171,7 @@ void App::build_ui() {
     gtk_widget_set_margin_top(topbar, 8);
     gtk_widget_set_margin_bottom(topbar, 8);
 
-    GtkWidget *brand = gtk_label_new("ZEPHYR · LUCIFER");
+    GtkWidget *brand = gtk_label_new("LUCIFER LINUX");
     gtk_widget_set_name(brand, "brand");
     gtk_box_pack_start(GTK_BOX(topbar), brand, FALSE, FALSE, 4);
 

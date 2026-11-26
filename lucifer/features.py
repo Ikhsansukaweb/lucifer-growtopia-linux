@@ -2669,7 +2669,7 @@ SKEMA_FITUR: list[dict] = [
     },
     {
         "nama": 'Auto Clear World',
-        "kategori": 'Zephyr',
+        "kategori": 'World',
         "fitur": 'autoclear',
         "keterangan": 'hancurkan FG+BG satu world otomatis (skip bedrock/lock)',
         "kontrol": [
@@ -2682,8 +2682,8 @@ SKEMA_FITUR: list[dict] = [
         ],
     },
     {
-        "nama": 'Auto Fish (Zephyr)',
-        "kategori": 'Zephyr',
+        "nama": 'Auto Fish',
+        "kategori": 'Automation',
         "fitur": 'autofish',
         "keterangan": 'pasang bait & tarik ikan otomatis',
         "kontrol": [
@@ -2695,7 +2695,7 @@ SKEMA_FITUR: list[dict] = [
     },
     {
         "nama": 'Auto Geiger',
-        "kategori": 'Zephyr',
+        "kategori": 'Automation',
         "fitur": 'autogeiger',
         "keterangan": 'patroli sinyal geiger otomatis',
         "kontrol": [
@@ -2705,7 +2705,7 @@ SKEMA_FITUR: list[dict] = [
     },
     {
         "nama": 'Auto Malady',
-        "kategori": 'Zephyr',
+        "kategori": 'Automation',
         "fitur": 'automalady',
         "keterangan": 'pantau & sembuhkan malady otomatis',
         "kontrol": [
@@ -2716,7 +2716,7 @@ SKEMA_FITUR: list[dict] = [
     },
     {
         "nama": 'Auto Tutorial',
-        "kategori": 'Zephyr',
+        "kategori": 'Automation',
         "fitur": 'tutorial',
         "keterangan": 'selesaikan langkah tutorial awal akun baru',
         "kontrol": [
@@ -2725,7 +2725,7 @@ SKEMA_FITUR: list[dict] = [
     },
     {
         "nama": 'Dirt Farm',
-        "kategori": 'Zephyr',
+        "kategori": 'World',
         "fitur": 'dirtfarm',
         "keterangan": 'siapkan baris dirt farm otomatis',
         "kontrol": [
@@ -2736,7 +2736,7 @@ SKEMA_FITUR: list[dict] = [
     },
     {
         "nama": 'Farm Rotation',
-        "kategori": 'Zephyr',
+        "kategori": 'Automation',
         "fitur": 'farmrotation',
         "keterangan": 'rotasi multi-world untuk panen & tanam',
         "kontrol": [
@@ -2751,7 +2751,7 @@ SKEMA_FITUR: list[dict] = [
     },
     {
         "nama": 'World Rotation',
-        "kategori": 'Zephyr',
+        "kategori": 'World',
         "fitur": 'worldrotation',
         "keterangan": 'rotasi daftar world berkala',
         "kontrol": [
@@ -2762,7 +2762,7 @@ SKEMA_FITUR: list[dict] = [
     },
     {
         "nama": 'World Setup',
-        "kategori": 'Zephyr',
+        "kategori": 'World',
         "fitur": 'worldsetup',
         "keterangan": 'pasang World Lock & Signal Jammer otomatis',
         "kontrol": [
@@ -2774,7 +2774,7 @@ SKEMA_FITUR: list[dict] = [
     },
     {
         "nama": 'No-Tile Farming',
-        "kategori": 'Zephyr',
+        "kategori": 'Automation',
         "fitur": 'notilefarm',
         "keterangan": 'farming di posisi relatif bot tanpa scan peta',
         "kontrol": [
@@ -2786,7 +2786,7 @@ SKEMA_FITUR: list[dict] = [
     },
     {
         "nama": 'Place & Break',
-        "kategori": 'Zephyr',
+        "kategori": 'Automation',
         "fitur": 'placebreak',
         "keterangan": 'taruh & pecah di satu koordinat target',
         "kontrol": [
@@ -2798,7 +2798,7 @@ SKEMA_FITUR: list[dict] = [
     },
     {
         "nama": 'Factory / Provider',
-        "kategori": 'Zephyr',
+        "kategori": 'World',
         "fitur": 'factory',
         "keterangan": 'panen mesin/provider siap di world',
         "kontrol": [
@@ -2808,7 +2808,7 @@ SKEMA_FITUR: list[dict] = [
     },
     {
         "nama": 'Auto Buy WL',
-        "kategori": 'Zephyr',
+        "kategori": 'World',
         "fitur": 'autobuywl',
         "keterangan": 'beli World Lock otomatis saat gems cukup',
         "kontrol": [
@@ -2819,7 +2819,7 @@ SKEMA_FITUR: list[dict] = [
     },
     {
         "nama": 'Fleet & Spread',
-        "kategori": 'Zephyr',
+        "kategori": 'Automation',
         "fitur": 'fleet',
         "keterangan": 'koordinasi multi-bot bagi world & area tile',
         "kontrol": [
