@@ -835,7 +835,7 @@ class Handler(BaseHTTPRequestHandler):
                 "auto_reconnect": bool(getattr(bot, "auto_reconnect", True)),
                 "reconnect_delay": int(getattr(bot, "reconnect_delay", 10)),
                 "owner_growid": str(getattr(bot, "owner_growid", "")),
-                "autocollect": bool(getattr(fb.autocollect, "aktif", False)),
+                "autocollect": bool(getattr(fb.autocollect, "berjalan", False) or getattr(bot, "auto_collect", False)),
                 "ignore_gems": bool(getattr(fb.autocollect, "ignore_gems", False)),
                 "ignore_essences": bool(getattr(fb.autocollect, "ignore_essences", False)),
                 "collect_range": int(getattr(fb.autocollect, "radius", 3)),
@@ -1642,8 +1642,11 @@ class Handler(BaseHTTPRequestHandler):
                 if "collect_range" in payload:
                     ac.radius = max(1, min(15, int(payload["collect_range"])))
                 if "autocollect" in payload:
-                    if bool(payload["autocollect"]):
-                        ac.start()
+                    want_ac = bool(payload["autocollect"])
+                    bot.auto_collect = want_ac
+                    if want_ac:
+                        if bot.status == "online":
+                            ac.start()
                     else:
                         ac.stop()
                 self._json({"ok": True})
