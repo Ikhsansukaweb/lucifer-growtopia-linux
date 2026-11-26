@@ -201,6 +201,8 @@ private:
     GtkWidget *window_ = nullptr;
     GtkWidget *notebook_ = nullptr;
     GtkWidget *header_status_ = nullptr;
+    GtkWidget *combo_top_bot_ = nullptr;
+    bool top_bot_syncing_ = false;
     GtkWidget *header_sub_ = nullptr;
 
     // bots

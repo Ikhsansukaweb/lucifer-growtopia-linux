@@ -2257,6 +2257,11 @@ class FiturBot:
         self.autocrime = Parameter(bot, "AutoCrime")
         self.ghost = Parameter(bot, "Ghost")
         self.copysong = Parameter(bot, "Copy Song")
+        from .zephyr_tasks import ZEPHYR_TASKS  # noqa: PLC0415
+
+        self._zephyr_names = tuple(ZEPHYR_TASKS.keys())
+        for zname, zcls in ZEPHYR_TASKS.items():
+            setattr(self, zname, zcls(bot))
         # Kolom deltaX yang belum punya perilaku sendiri tetap disimpan supaya
         # form tidak kehilangan isian saat Simpan/Nyalakan.
         for fitur in ("spammer", "autofarm", "automation", "autocollect",
@@ -2270,16 +2275,19 @@ class FiturBot:
                     setattr(obj, k, v)
 
     def stop_semua(self) -> None:
-        for f in (self.autofarm, self.autocollect, self.automation,
-                  self.autowrench, self.modexit, self.spammer,
-                  self.autodrop, self.replay, self.autobuy):
+        semua = [self.autofarm, self.autocollect, self.automation,
+                 self.autowrench, self.modexit, self.spammer,
+                 self.autodrop, self.replay, self.autobuy]
+        for zname in getattr(self, "_zephyr_names", ()):
+            semua.append(getattr(self, zname))
+        for f in semua:
             try:
                 f.stop()
             except Exception:  # noqa: BLE001
                 pass
 
     def status(self) -> dict[str, Any]:
-        return {
+        out = {
             "autofarm": self.autofarm.info(),
             "autocollect": self.autocollect.info(),
             "automation": self.automation.info(),
@@ -2295,6 +2303,9 @@ class FiturBot:
             "autobuy": self.autobuy.info(),
             "commands": self.commands.info(),
         }
+        for zname in getattr(self, "_zephyr_names", ()):
+            out[zname] = getattr(self, zname).info()
+        return out
 
     def lua_api(self) -> dict[str, Callable[..., Any]]:
         """Fungsi yang dipasang ke engine Lua (nama mengikuti deltaX)."""
@@ -2654,6 +2665,168 @@ SKEMA_FITUR: list[dict] = [
             {"kunci": 'donate_pos_y', "label": 'Position y block', "tipe": 'angka', "min": 0, "maks": 100000, "langkah": 1},
             {"kunci": 'find_donate', "label": 'Auto find nearest', "tipe": 'tombol', "aksi": 'cari', "gaya": 'ghost'},
             {"kunci": 'DEBUG_MOD_JOIN', "label": 'Trigger', "tipe": 'tombol', "aksi": 'trigger', "gaya": 'ghost'},
+        ],
+    },
+    {
+        "nama": 'Auto Clear World',
+        "kategori": 'Zephyr',
+        "fitur": 'autoclear',
+        "keterangan": 'hancurkan FG+BG satu world otomatis (skip bedrock/lock)',
+        "kontrol": [
+            {"kunci": 'skip_locked', "label": 'Skip tile terkunci', "tipe": 'toggle'},
+            {"kunci": 'auto_collect', "label": 'Auto collect drop', "tipe": 'toggle'},
+            {"kunci": 'break_bg', "label": 'Hancurkan background', "tipe": 'toggle'},
+            {"kunci": 'drop_world', "label": 'World simpan drop', "tipe": 'teks'},
+            {"kunci": 'trash_ids', "label": 'ID item trash (pisah koma)', "tipe": 'teks'},
+            {"kunci": 'jeda', "label": 'Jeda (detik)', "tipe": 'pecahan', "min": 0.2, "maks": 10, "langkah": 0.05},
+        ],
+    },
+    {
+        "nama": 'Auto Fish (Zephyr)',
+        "kategori": 'Zephyr',
+        "fitur": 'autofish',
+        "keterangan": 'pasang bait & tarik ikan otomatis',
+        "kontrol": [
+            {"kunci": 'bait_id', "label": 'Item ID Bait (0 = tanpa bait)', "tipe": 'angka', "min": 0, "maks": 50000, "langkah": 1},
+            {"kunci": 'x', "label": 'Posisi X (0 = sekarang)', "tipe": 'angka', "min": 0, "maks": 500, "langkah": 1},
+            {"kunci": 'y', "label": 'Posisi Y (0 = bawah bot)', "tipe": 'angka', "min": 0, "maks": 500, "langkah": 1},
+            {"kunci": 'jeda', "label": 'Jeda (detik)', "tipe": 'pecahan', "min": 0.3, "maks": 20, "langkah": 0.1},
+        ],
+    },
+    {
+        "nama": 'Auto Geiger',
+        "kategori": 'Zephyr',
+        "fitur": 'autogeiger',
+        "keterangan": 'patroli sinyal geiger otomatis',
+        "kontrol": [
+            {"kunci": 'geiger_id', "label": 'Item ID Geiger', "tipe": 'angka', "min": 0, "maks": 50000, "langkah": 1},
+            {"kunci": 'jeda', "label": 'Jeda langkah (detik)', "tipe": 'pecahan', "min": 0.3, "maks": 10, "langkah": 0.1},
+        ],
+    },
+    {
+        "nama": 'Auto Malady',
+        "kategori": 'Zephyr',
+        "fitur": 'automalady',
+        "keterangan": 'pantau & sembuhkan malady otomatis',
+        "kontrol": [
+            {"kunci": 'cure_world', "label": 'World penyembuhan', "tipe": 'teks'},
+            {"kunci": 'medicine_id', "label": 'Item ID Obat (0 = warp saja)', "tipe": 'angka', "min": 0, "maks": 50000, "langkah": 1},
+            {"kunci": 'jeda', "label": 'Interval cek (detik)', "tipe": 'pecahan', "min": 0.5, "maks": 30, "langkah": 0.5},
+        ],
+    },
+    {
+        "nama": 'Auto Tutorial',
+        "kategori": 'Zephyr',
+        "fitur": 'tutorial',
+        "keterangan": 'selesaikan langkah tutorial awal akun baru',
+        "kontrol": [
+            {"kunci": 'jeda', "label": 'Jeda langkah (detik)', "tipe": 'pecahan', "min": 0.5, "maks": 10, "langkah": 0.1},
+        ],
+    },
+    {
+        "nama": 'Dirt Farm',
+        "kategori": 'Zephyr',
+        "fitur": 'dirtfarm',
+        "keterangan": 'siapkan baris dirt farm otomatis',
+        "kontrol": [
+            {"kunci": 'plat_id', "label": 'Item ID Platform', "tipe": 'angka', "min": 0, "maks": 50000, "langkah": 1},
+            {"kunci": 'seed_id', "label": 'Item ID Seed', "tipe": 'angka', "min": 0, "maks": 50000, "langkah": 1},
+            {"kunci": 'jeda', "label": 'Jeda (detik)', "tipe": 'pecahan', "min": 0.2, "maks": 10, "langkah": 0.05},
+        ],
+    },
+    {
+        "nama": 'Farm Rotation',
+        "kategori": 'Zephyr',
+        "fitur": 'farmrotation',
+        "keterangan": 'rotasi multi-world untuk panen & tanam',
+        "kontrol": [
+            {"kunci": 'worlds', "label": 'Daftar world (pisah koma)', "tipe": 'teks'},
+            {"kunci": 'seed_id', "label": 'Item ID Seed (0 = panen saja)', "tipe": 'angka', "min": 0, "maks": 50000, "langkah": 1},
+            {"kunci": 'storage_world', "label": 'World storage seed/hasil', "tipe": 'teks'},
+            {"kunci": 'harvest_only', "label": 'Panen saja', "tipe": 'toggle'},
+            {"kunci": 'auto_plant', "label": 'Auto tanam ulang', "tipe": 'toggle'},
+            {"kunci": 'auto_collect', "label": 'Auto collect', "tipe": 'toggle'},
+            {"kunci": 'jeda', "label": 'Jeda (detik)', "tipe": 'pecahan', "min": 0.3, "maks": 30, "langkah": 0.1},
+        ],
+    },
+    {
+        "nama": 'World Rotation',
+        "kategori": 'Zephyr',
+        "fitur": 'worldrotation',
+        "keterangan": 'rotasi daftar world berkala',
+        "kontrol": [
+            {"kunci": 'worlds', "label": 'Daftar world (pisah koma)', "tipe": 'teks'},
+            {"kunci": 'say_text', "label": 'Pesan saat masuk (opsional)', "tipe": 'teks'},
+            {"kunci": 'jeda', "label": 'Stay per world (detik)', "tipe": 'pecahan', "min": 1, "maks": 300, "langkah": 1},
+        ],
+    },
+    {
+        "nama": 'World Setup',
+        "kategori": 'Zephyr',
+        "fitur": 'worldsetup',
+        "keterangan": 'pasang World Lock & Signal Jammer otomatis',
+        "kontrol": [
+            {"kunci": 'lock_id', "label": 'Item ID Lock', "tipe": 'angka', "min": 0, "maks": 50000, "langkah": 1},
+            {"kunci": 'jammer_id', "label": 'Item ID Jammer (0 = skip)', "tipe": 'angka', "min": 0, "maks": 50000, "langkah": 1},
+            {"kunci": 'x', "label": 'Posisi X (0 = sekarang)', "tipe": 'angka', "min": 0, "maks": 500, "langkah": 1},
+            {"kunci": 'y', "label": 'Posisi Y (0 = atas bot)', "tipe": 'angka', "min": 0, "maks": 500, "langkah": 1},
+        ],
+    },
+    {
+        "nama": 'No-Tile Farming',
+        "kategori": 'Zephyr',
+        "fitur": 'notilefarm',
+        "keterangan": 'farming di posisi relatif bot tanpa scan peta',
+        "kontrol": [
+            {"kunci": 'item_id', "label": 'Item ID (0 = hit saja)', "tipe": 'angka', "min": 0, "maks": 50000, "langkah": 1},
+            {"kunci": 'dx', "label": 'Offset X', "tipe": 'angka', "min": -3, "maks": 3, "langkah": 1},
+            {"kunci": 'dy', "label": 'Offset Y', "tipe": 'angka', "min": -3, "maks": 3, "langkah": 1},
+            {"kunci": 'jeda', "label": 'Jeda (detik)', "tipe": 'pecahan', "min": 0.25, "maks": 10, "langkah": 0.05},
+        ],
+    },
+    {
+        "nama": 'Place & Break',
+        "kategori": 'Zephyr',
+        "fitur": 'placebreak',
+        "keterangan": 'taruh & pecah di satu koordinat target',
+        "kontrol": [
+            {"kunci": 'item_id', "label": 'Item ID', "tipe": 'angka', "min": 0, "maks": 50000, "langkah": 1},
+            {"kunci": 'x', "label": 'Koordinat X (0 = samping bot)', "tipe": 'angka', "min": 0, "maks": 500, "langkah": 1},
+            {"kunci": 'y', "label": 'Koordinat Y (0 = sejajar bot)', "tipe": 'angka', "min": 0, "maks": 500, "langkah": 1},
+            {"kunci": 'jeda', "label": 'Jeda (detik)', "tipe": 'pecahan', "min": 0.25, "maks": 10, "langkah": 0.05},
+        ],
+    },
+    {
+        "nama": 'Factory / Provider',
+        "kategori": 'Zephyr',
+        "fitur": 'factory',
+        "keterangan": 'panen mesin/provider siap di world',
+        "kontrol": [
+            {"kunci": 'provider_id', "label": 'Item ID Provider (0 = semua ready)', "tipe": 'angka', "min": 0, "maks": 50000, "langkah": 1},
+            {"kunci": 'jeda', "label": 'Jeda (detik)', "tipe": 'pecahan', "min": 0.3, "maks": 20, "langkah": 0.1},
+        ],
+    },
+    {
+        "nama": 'Auto Buy WL',
+        "kategori": 'Zephyr',
+        "fitur": 'autobuywl',
+        "keterangan": 'beli World Lock otomatis saat gems cukup',
+        "kontrol": [
+            {"kunci": 'min_gems', "label": 'Minimal Gems', "tipe": 'angka', "min": 2000, "maks": 1000000, "langkah": 100},
+            {"kunci": 'item', "label": 'Kode item store', "tipe": 'teks'},
+            {"kunci": 'jeda', "label": 'Interval cek (detik)', "tipe": 'pecahan', "min": 1, "maks": 60, "langkah": 0.5},
+        ],
+    },
+    {
+        "nama": 'Fleet & Spread',
+        "kategori": 'Zephyr',
+        "fitur": 'fleet',
+        "keterangan": 'koordinasi multi-bot bagi world & area tile',
+        "kontrol": [
+            {"kunci": 'worlds', "label": 'Daftar world (pisah koma)', "tipe": 'teks'},
+            {"kunci": 'bot_index', "label": 'Index bot ini (0..N-1)', "tipe": 'angka', "min": 0, "maks": 50, "langkah": 1},
+            {"kunci": 'total_bots', "label": 'Total bot', "tipe": 'angka', "min": 1, "maks": 50, "langkah": 1},
+            {"kunci": 'spread', "label": 'Spread area tile', "tipe": 'toggle'},
         ],
     },
 ]

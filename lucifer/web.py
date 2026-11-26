@@ -171,8 +171,12 @@ PAGE = r"""<!DOCTYPE html>
       </div>
       <p class="hint" style="margin:10px 0 0">
         Sandi disimpan di <code>data/accounts.json</code> dengan izin <code>600</code>
-        (hanya kamu yang bisa baca). Kalau akunmu pakai Google, pakai tab <b>ltoken</b>.
+        (hanya kamu yang bisa baca).
       </p>
+    </div>
+
+    <div class="btnrow" style="margin-top:10px">
+      <button class="ghost" onclick="loginGoogle()">Login Google (Browser)</button>
     </div>
 
     <pre id="loginout" style="margin-top:12px;color:var(--dim)">—</pre>
@@ -393,6 +397,17 @@ function pilihTab(nama){
     $('pane-'+t).style.display = (t === nama) ? '' : 'none';
   }
   $('loginout').textContent = '—';
+}
+
+async function loginGoogle(){
+  const label = ($('lt-label') && $('lt-label').value.trim()) || ($('gd-label') && $('gd-label').value.trim()) || 'google';
+  $('loginout').style.color = 'var(--dim)';
+  $('loginout').textContent = 'membuka Chrome… pilih akun Google di browser (maks 3 menit)';
+  try{
+    const d = await postJSON('/api/login/google', { label, connect: true, save: true });
+    tampilLogin(d, d.ok);
+    if(d.ok){ load(); loadAkun(); }
+  }catch(e){ tampilLogin('error: ' + e, false); }
 }
 
 async function loginDariHP(){
@@ -913,6 +928,8 @@ class Handler(BaseHTTPRequestHandler):
             "ghost": fb.ghost,
             "copysong": fb.copysong,
         }
+        for zname in getattr(fb, "_zephyr_names", ()):
+            peta[zname] = getattr(fb, zname)
         if nama == "stop_all":
             fb.stop_semua()
             return {"ok": True, "status": fb.status()}
@@ -1391,6 +1408,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):  # noqa: N802
         path = self.path.split("?")[0]
         if path not in ("/api/command", "/api/login", "/api/login/hp",
+                        "/api/login/google",
                         "/api/push/ltoken", "/api/account/delete",
                         "/api/feature",
                         "/api/script/save", "/api/script/delete",
@@ -1451,6 +1469,24 @@ class Handler(BaseHTTPRequestHandler):
                     ltoken=cap.ltoken,
                     method="hp/save.dat",
                     connect=bool(payload.get("connect", False)),
+                ))
+
+            elif path == "/api/login/google":
+                from .google import login_google  # noqa: PLC0415
+
+                res = login_google(batas=180, tampilkan=True, verifikasi=True)
+                if not res.ok or not res.token:
+                    self._json({"ok": False, "error": res.message or "login Google gagal"})
+                    return
+                if not payload.get("save", True):
+                    self._json({"ok": True, "ltoken": res.token, "message": res.message})
+                    return
+                self._json(self.runner.tambah_akun(
+                    label=str(payload.get("label") or "google"),
+                    ltoken=res.token,
+                    method="token",
+                    connect=bool(payload.get("connect", False)),
+                    proxy=str(payload.get("proxy") or ""),
                 ))
 
             elif path == "/api/push/ltoken":

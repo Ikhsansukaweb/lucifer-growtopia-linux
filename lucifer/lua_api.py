@@ -517,6 +517,9 @@ class LuaEngine:
         g.ServerAlive = lambda bot=None: self._server_alive(bot)
         g.TotalHit = lambda bot=None: self._total_hit(bot)
         g.TileBalas = lambda bot=None: self._tile_balas(bot)
+        g.httpGet = self._http_get
+        g.httpPost = self._http_post
+        g.webhookSend = self._webhook_send
         g.TileDitolak = lambda x, y, bot=None: self._tile_ditolak(x, y, bot)
 
         # --- enum ---------------------------------------------------------- #
@@ -614,6 +617,41 @@ class LuaEngine:
     # ------------------------------------------------------------------ #
     # Implementasi API: dasar
     # ------------------------------------------------------------------ #
+    def _http_get(self, url: str, headers=None):
+        c = HttpClient()
+        c.url = str(url)
+        if headers is not None:
+            try:
+                c.headers = {str(k): str(v) for k, v in dict(headers).items()}
+            except Exception:  # noqa: BLE001
+                pass
+        c.setMethod("GET")
+        return c.request()
+
+    def _http_post(self, url: str, content: str = "", headers=None):
+        c = HttpClient()
+        c.url = str(url)
+        c.content = str(content or "")
+        if headers is not None:
+            try:
+                c.headers = {str(k): str(v) for k, v in dict(headers).items()}
+            except Exception:  # noqa: BLE001
+                pass
+        c.setMethod("POST")
+        return c.request()
+
+    def _webhook_send(self, url: str, content: str = "") -> bool:
+        try:
+            c = HttpClient()
+            c.url = str(url)
+            c.headers = {"Content-Type": "application/json"}
+            c.content = json.dumps({"content": str(content)})
+            c.setMethod("POST")
+            res = c.request()
+            return 200 <= int(getattr(res, "status", 0)) < 300
+        except Exception:  # noqa: BLE001
+            return False
+
     def _sleep(self, ms) -> None:
         """sleep(ms) ala Lucifer: TETAP memompa event selama menunggu.
 
@@ -1993,20 +2031,19 @@ class LuaEngine:
         # Skrip yang mulai jalan selalu menghapus permintaan stop lama,
         # supaya "Stop" sekali tidak membunuh skrip berikutnya.
         self._script_stop.clear()
-        with self._lua_lock:
-            try:
-                chunk = self.lua.execute(f"--[[{label}]]\n{source}")
-                if chunk is not None:
-                    try:
-                        chunk()
-                    except TypeError:
-                        pass
-                return True
-            except LuaStop:
-                return True
-            except Exception as e:  # noqa: BLE001
-                self.log_line(f"skrip '{label}' error: {type(e).__name__}: {e}")
-                return False
+        try:
+            chunk = self.lua.execute(f"--[[{label}]]\n{source}")
+            if chunk is not None:
+                try:
+                    chunk()
+                except TypeError:
+                    pass
+            return True
+        except LuaStop:
+            return True
+        except Exception as e:  # noqa: BLE001
+            self.log_line(f"skrip '{label}' error: {type(e).__name__}: {e}")
+            return False
 
     def run_script_file(self, path: str | Path) -> bool:
         p = Path(path)
@@ -2120,7 +2157,11 @@ class _ThreadEngine:
         p = self.parent
         g = self.lua.globals()
         g.print = p.log_line
-        g.sleep = lambda ms: time.sleep(max(0.0, float(ms) / 1000.0))
+        g.sleep = p._sleep
+        g.Sleep = p._sleep
+        g.httpGet = p._http_get
+        g.httpPost = p._http_post
+        g.webhookSend = p._webhook_send
         g.read = p._read_file
         g.write = p._write_file
         g.removeColor = lambda t: remove_color(t)
@@ -2188,6 +2229,8 @@ class _ThreadEngine:
             return False
         try:
             fn(*args)
+            return True
+        except LuaStop:
             return True
         except Exception as e:  # noqa: BLE001
             self.parent.log_line(f"[thread] '{name}' error: {type(e).__name__}: {e}")

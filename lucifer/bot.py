@@ -537,6 +537,7 @@ class Bot:
         # Jendela geser untuk budget paket global (anti ercon).
         self._paket_ts: collections.deque[float] = collections.deque(maxlen=64)
         self._paket_ditahan = 0
+        self._pacer_rem_sampai = 0.0
         self._hit_terakhir: Optional[tuple[int, int]] = None
         self._tile_terkunci: dict[tuple[int, int], float] = {}
         # True bila server sendiri yang memutus (tank type 26). Dipakai GUI
@@ -1299,6 +1300,7 @@ class Bot:
                         self._pos_dikoreksi = time.time()
                         self._pos_koreksi_xy = (x, y)
                         self._gerak_diblokir = True
+                        self.pacer_pause(0.6)
                         self._emit("pos_corrected", (x, y))
                         log.warning(
                             "[%s] posisi dikoreksi server (%.0f,%.0f) "
@@ -2311,6 +2313,13 @@ class Bot:
     def send_text(self, mtype: int, body: bytes) -> bool:
         if not self.host:
             return False
+        if (
+            self.status == "online"
+            and int(mtype) != int(M.GamePacket)
+            and b"action|enter_game" not in (body if isinstance(body, bytes) else str(body).encode("utf-8", "replace"))
+        ):
+            if not self._ambil_jatah_paket():
+                return False
         # Jurnal debug: catat paket keluar.
         try:
             _teks = body.decode("utf-8", "replace") if isinstance(body, bytes) else str(body)
@@ -2687,14 +2696,21 @@ class Bot:
         self._tile_tanpa_balas = 0
         self._tile_blokir_dilaporkan = False
 
-    def _ambil_jatah_paket(self) -> bool:
-        """True kalau masih di bawah PAKET_MAKS_PER_DETIK.
+    def pacer_pause(self, detik: float = 0.5) -> None:
+        """Tahan pengiriman paket sementara saat server memberi sinyal koreksi/tolak."""
+        sampai = time.time() + max(0.0, float(detik))
+        if sampai > self._pacer_rem_sampai:
+            self._pacer_rem_sampai = sampai
 
-        Jendela geser 1 detik. Dipakai `send_raw`; `send_text` (paket teks
-        seperti `say`/`warp`) sengaja TIDAK dibatasi karena jumlahnya kecil
-        dan tidak pernah beruntun.
+    def _ambil_jatah_paket(self) -> bool:
+        """True kalau masih di bawah PAKET_MAKS_PER_DETIK dan tidak sedang direm.
+
+        Jendela geser 1 detik. Dipakai `send_raw` dan `send_text` saat online.
         """
         now = time.time()
+        if now < self._pacer_rem_sampai:
+            self._paket_ditahan += 1
+            return False
         while self._paket_ts and now - self._paket_ts[0] > 1.0:
             self._paket_ts.popleft()
         if len(self._paket_ts) >= PAKET_MAKS_PER_DETIK:

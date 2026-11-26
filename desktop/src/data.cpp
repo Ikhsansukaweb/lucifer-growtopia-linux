@@ -19,6 +19,7 @@
 #include <ctime>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <string>
 #include <thread>
 
@@ -236,6 +237,20 @@ void App::refresh_bots() {
     }
 
     if (combo_proxy_bot_) isi_combo(combo_proxy_bot_, combo);
+    if (aktif_.empty() && !combo.empty()) aktif_ = combo[0];
+    if (combo_top_bot_) {
+        top_bot_syncing_ = true;
+        isi_combo(combo_top_bot_, combo);
+        if (!aktif_.empty()) {
+            for (size_t i = 0; i < combo.size(); ++i) {
+                if (combo[i] == aktif_) {
+                    gtk_combo_box_set_active(GTK_COMBO_BOX(combo_top_bot_), static_cast<gint>(i));
+                    break;
+                }
+            }
+        }
+        top_bot_syncing_ = false;
+    }
 
     // Tanpa ini tidak ada baris terpilih, jadi Hapus/Connect tidak tahu
     // bot mana yang dimaksud dan diam saja.
@@ -1328,6 +1343,77 @@ void App::dialog_add_bot() {
         gtk_widget_set_size_request(isi[i], 280, -1);
         gtk_grid_attach(GTK_GRID(grid), isi[i], 1, i, 1, 1);
     }
+
+    GtkWidget *btn_google = gtk_button_new_with_label("Login dengan Google (Browser)");
+    GtkWidget *lbl_google = gtk_label_new("");
+    gtk_label_set_xalign(GTK_LABEL(lbl_google), 0.0f);
+    gtk_grid_attach(GTK_GRID(grid), btn_google, 1, 5, 1, 1);
+    gtk_grid_attach(GTK_GRID(grid), lbl_google, 1, 6, 1, 1);
+
+    struct GoogleBtnCtx {
+        App *app;
+        GtkWidget *btn;
+        GtkWidget *lbl;
+        GtkWidget *e_tok;
+        GtkWidget *e_label;
+        std::shared_ptr<bool> alive;
+    };
+    auto gctx = std::make_shared<GoogleBtnCtx>(GoogleBtnCtx{
+        this, btn_google, lbl_google, e_tok, e_label, std::make_shared<bool>(true)
+    });
+    g_signal_connect(btn_google, "clicked", G_CALLBACK(+[](GtkButton *, gpointer u) {
+        auto *ctx = static_cast<GoogleBtnCtx *>(u);
+        gtk_widget_set_sensitive(ctx->btn, FALSE);
+        gtk_label_set_text(GTK_LABEL(ctx->lbl), "Membuka Chrome… pilih akun Google di browser");
+        std::string base = ctx->app->http_.base();
+        auto alive = ctx->alive;
+        std::thread([ctx, base, alive]() {
+            Http h(base);
+            Resp r = h.post("/api/login/google", "{\"save\":false}");
+            std::string tok;
+            std::string err;
+            if (r.status == 200) {
+                JsonNode *root = parse(r.body);
+                if (root && JSON_NODE_HOLDS_OBJECT(root)) {
+                    JsonObject *o = json_node_get_object(root);
+                    if (jbool(o, "ok")) {
+                        tok = jstr(o, "ltoken");
+                    } else {
+                        err = jstr(o, "error");
+                    }
+                }
+                if (root) json_node_unref(root);
+            }
+            if (tok.empty() && err.empty()) {
+                err = r.status ? ("HTTP " + std::to_string(r.status)) : "backend tidak merespons";
+            }
+            struct UiDone {
+                GoogleBtnCtx *ctx;
+                std::shared_ptr<bool> alive;
+                std::string tok;
+                std::string err;
+            };
+            auto *done = new UiDone{ctx, alive, tok, err};
+            g_idle_add(+[](gpointer p) -> gboolean {
+                auto *d = static_cast<UiDone *>(p);
+                if (*d->alive) {
+                    gtk_widget_set_sensitive(d->ctx->btn, TRUE);
+                    if (!d->tok.empty()) {
+                        gtk_entry_set_text(GTK_ENTRY(d->ctx->e_tok), d->tok.c_str());
+                        if (isi_entry(d->ctx->e_label).empty()) {
+                            gtk_entry_set_text(GTK_ENTRY(d->ctx->e_label), "google");
+                        }
+                        gtk_label_set_text(GTK_LABEL(d->ctx->lbl), "ltoken didapat — klik Tambah");
+                    } else {
+                        gtk_label_set_text(GTK_LABEL(d->ctx->lbl), ("Gagal: " + d->err).c_str());
+                    }
+                }
+                delete d;
+                return G_SOURCE_REMOVE;
+            }, done);
+        }).detach();
+    }), gctx.get());
+
     gtk_container_add(GTK_CONTAINER(area), grid);
     gtk_widget_show_all(d);
 
@@ -1359,6 +1445,7 @@ void App::dialog_add_bot() {
             refresh();
         }
     }
+    *gctx->alive = false;
     gtk_widget_destroy(d);
 }
 
@@ -1564,42 +1651,48 @@ void App::build_feature_page(const std::string &nama, const std::string &ket,
     gtk_container_set_border_width(GTK_CONTAINER(isi), 2);
     gtk_container_add(GTK_CONTAINER(scroll), isi);
 
-    // ---- kepala ----
-    GtkWidget *kepala = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+    // ---- kepala (ala Zephyr: judul+deskripsi kiri, tombol aksi kanan) ----
+    GtkWidget *kepala = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
+    GtkWidget *kiri_hdr = gtk_box_new(GTK_ORIENTATION_VERTICAL, 3);
     GtkWidget *t = gtk_label_new(nama.c_str());
     gtk_widget_set_halign(t, GTK_ALIGN_START);
     gtk_widget_set_name(t, "botjudul");
-    gtk_box_pack_start(GTK_BOX(kepala), t, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(kiri_hdr), t, FALSE, FALSE, 0);
     if (!ket.empty()) {
         GtkWidget *k = gtk_label_new(ket.c_str());
         gtk_widget_set_halign(k, GTK_ALIGN_START);
         GtkStyleContext *kc = gtk_widget_get_style_context(k);
         gtk_style_context_add_class(kc, "dim");
-        gtk_box_pack_start(GTK_BOX(kepala), k, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(kiri_hdr), k, FALSE, FALSE, 0);
     }
+    gtk_box_pack_start(GTK_BOX(kepala), kiri_hdr, TRUE, TRUE, 0);
+
     GtkWidget *bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    GtkWidget *b_start = toolbtn("Nyalakan", G_CALLBACK(on_fitur_start), "primary");
-    g_object_set_data_full(G_OBJECT(b_start), "fitur", g_strdup(nama.c_str()), g_free);
-    GtkWidget *b_stop = toolbtn("Matikan", G_CALLBACK(on_fitur_stop), "ghost");
-    g_object_set_data_full(G_OBJECT(b_stop), "fitur", g_strdup(nama.c_str()), g_free);
-    GtkWidget *b_save = toolbtn("Simpan", G_CALLBACK(on_fitur_simpan), "ghost");
-    g_object_set_data_full(G_OBJECT(b_save), "fitur", g_strdup(nama.c_str()), g_free);
+    gtk_widget_set_valign(bar, GTK_ALIGN_CENTER);
     GtkWidget *note = gtk_label_new("mati");
-    gtk_widget_set_halign(note, GTK_ALIGN_START);
+    gtk_widget_set_halign(note, GTK_ALIGN_END);
     GtkStyleContext *nc = gtk_widget_get_style_context(note);
     gtk_style_context_add_class(nc, "dim");
     g_object_set_data_full(G_OBJECT(detail_stack_), fitur.c_str(), note, nullptr);
+
+    GtkWidget *b_save = toolbtn("Simpan", G_CALLBACK(on_fitur_simpan), "primary");
+    g_object_set_data_full(G_OBJECT(b_save), "fitur", g_strdup(nama.c_str()), g_free);
+    GtkWidget *b_start = toolbtn("Mulai", G_CALLBACK(on_fitur_start), "start");
+    g_object_set_data_full(G_OBJECT(b_start), "fitur", g_strdup(nama.c_str()), g_free);
+    GtkWidget *b_stop = toolbtn("Stop", G_CALLBACK(on_fitur_stop), "danger");
+    g_object_set_data_full(G_OBJECT(b_stop), "fitur", g_strdup(nama.c_str()), g_free);
+
+    gtk_box_pack_start(GTK_BOX(bar), note, FALSE, FALSE, 6);
+    gtk_box_pack_start(GTK_BOX(bar), b_save, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(bar), b_start, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(bar), b_stop, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(bar), b_save, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(bar), note, TRUE, TRUE, 0);
-    gtk_box_pack_start(GTK_BOX(kepala), bar, FALSE, FALSE, 8);
+    gtk_box_pack_start(GTK_BOX(kepala), bar, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(isi), card(nullptr, kepala), FALSE, FALSE, 0);
 
     // ---- kontrol ----
     GtkWidget *grid = gtk_grid_new();
-    gtk_grid_set_row_spacing(GTK_GRID(grid), 9);
-    gtk_grid_set_column_spacing(GTK_GRID(grid), 14);
+    gtk_grid_set_row_spacing(GTK_GRID(grid), 12);
+    gtk_grid_set_column_spacing(GTK_GRID(grid), 18);
     guint baris = 0;
     guint n = kontrol ? json_array_get_length(kontrol) : 0;
     for (guint i = 0; i < n; ++i) {

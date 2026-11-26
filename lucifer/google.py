@@ -72,6 +72,7 @@ __all__ = [
     "GOOGLE_REDIRECT_URI",
     "URL_CALLBACK",
     "HasilGoogle",
+    "buat_sesi_google_dashboard",
     "url_login_google",
     "tukar_code_jadi_ltoken",
     "tangkap_code_dari_browser",
@@ -156,11 +157,73 @@ def url_login_google(state: str = "", prompt: str = "select_account",
     return GOOGLE_AUTH_URL + "?" + urllib.parse.urlencode(q)
 
 
+def buat_sesi_google_dashboard(
+    protocol: int = 225,
+    version: str = "5.58",
+    timeout: int = 15,
+) -> tuple[str, dict[str, str], str]:
+    """Ambil URL OAuth Google + cookie sesi + `state` resmi dari dashboard GT.
+
+    Mengikuti alur klien PC/Zephyr:
+      1. POST `urllib.parse.quote(client_data)` ke `/player/login/dashboard?valKey=...`
+         -> HTML dashboard resmi berisi tautan `/google/redirect?token=...`
+      2. GET `/google/redirect?token=...` (tanpa ikuti redirect)
+         -> 302 ke `accounts.google.com/o/oauth2/auth?...&state=<token terenkripsi>`
+
+    Mengembalikan `(oauth_url, cookies_dict, state)`. Melempar RuntimeError jika gagal.
+    """
+    import requests  # noqa: PLC0415
+    from .account import (  # noqa: PLC0415
+        DASHBOARD_VALKEY,
+        GAME_UA,
+        build_client_data,
+        fetch_server_data,
+    )
+
+    meta = ""
+    try:
+        sd = fetch_server_data()
+        meta = sd.get("meta", "") or ""
+    except Exception:  # noqa: BLE001
+        pass
+
+    cd = build_client_data(protocol, version, meta, username="", password="")
+    s = requests.Session()
+    s.headers.update({"User-Agent": GAME_UA})
+
+    dash = s.post(
+        f"{LOGIN_HOST}/player/login/dashboard?valKey={DASHBOARD_VALKEY}",
+        data=urllib.parse.quote(cd),
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        timeout=timeout,
+    )
+    m = re.search(
+        r"""href=["'](https?://login\.growtopiagame\.com/google/redirect\?[^"']+)["']""",
+        dash.text,
+    )
+    if not m:
+        raise RuntimeError(
+            f"tautan /google/redirect tidak ditemukan di dashboard (HTTP {dash.status_code})"
+        )
+    redir_url = m.group(1)
+    r2 = s.get(redir_url, timeout=timeout, allow_redirects=False)
+    loc = r2.headers.get("Location", "")
+    if r2.status_code not in (301, 302, 303, 307, 308) or "accounts.google.com" not in loc:
+        raise RuntimeError(
+            f"/google/redirect tidak mengarahkan ke Google (HTTP {r2.status_code})"
+        )
+    q = urllib.parse.parse_qs(urllib.parse.urlparse(loc).query)
+    srv_state = (q.get("state") or [""])[0]
+    cookies = {c.name: (c.value or "") for c in s.cookies if c.value is not None}
+    return loc, cookies, srv_state
+
+
 # --------------------------------------------------------------------------- #
 # Tukar `code` -> ltoken
 # --------------------------------------------------------------------------- #
 def tukar_code_jadi_ltoken(code: str, state: str = "", timeout: int = 30,
-                           user_agent: str = "") -> HasilGoogle:
+                           user_agent: str = "",
+                           cookies: Optional[dict[str, str]] = None) -> HasilGoogle:
     """Tukar authorization `code` Google menjadi `ltoken` Growtopia.
 
     Alurnya: GET /google/callback?code=.. -> 302 -> GET /player/link/
@@ -181,6 +244,9 @@ def tukar_code_jadi_ltoken(code: str, state: str = "", timeout: int = 30,
         "(KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
     )
     s = requests.Session()
+    if cookies:
+        for k, v in cookies.items():
+            s.cookies.set(k, v, domain="login.growtopiagame.com")
     s.headers.update({
         "User-Agent": ua,
         "Accept": "application/json, text/plain, */*",
@@ -298,13 +364,18 @@ def _bersihkan_lock_basi(udd: str) -> bool:
 
 def _cari_chrome() -> str:
     for nama in ("google-chrome", "google-chrome-stable", "chromium",
-                 "chromium-browser", "brave-browser", "microsoft-edge"):
+                 "chromium-browser", "brave", "brave-browser", "microsoft-edge"):
         p = shutil.which(nama)
         if p:
             return p
     for p in (
-        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        os.path.expanduser("~/.local/bin/google-chrome"),
+        os.path.expanduser("~/.local/opt/google-chrome/google-chrome"),
+        os.path.expanduser("~/.local/opt/google-chrome/chrome"),
         "/usr/bin/google-chrome",
+        "/usr/bin/chromium",
+        "/usr/bin/brave",
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
         r"C:\Program Files\Google\Chrome\Application\chrome.exe",
     ):
         if os.path.exists(p):
@@ -442,7 +513,8 @@ def _eval_cdp(ws, expr: str, id_pesan: int, timeout: float = 6.0) -> str:
 
 def tangkap_code_dari_browser(url: str, batas: int = 300,
                               tampilkan: bool = True,
-                              profil: str = "") -> HasilGoogle:
+                              profil: str = "",
+                              cookies: Optional[dict[str, str]] = None) -> HasilGoogle:
     """Buka `url` di Chrome, lalu tunggu `id_token` / `code` dari callback.
 
     Pakai Chrome DevTools Protocol (tanpa Selenium/Playwright): Chrome
@@ -549,9 +621,24 @@ def tangkap_code_dari_browser(url: str, batas: int = 300,
         try:
             for i, cmd in enumerate(("Page.enable", "Network.enable")):
                 ws.send(json.dumps({"id": i + 1, "method": cmd}))
+            next_id = 3
+            if cookies:
+                for cname, cval in cookies.items():
+                    ws.send(json.dumps({
+                        "id": next_id,
+                        "method": "Network.setCookie",
+                        "params": {
+                            "name": cname,
+                            "value": cval,
+                            "domain": "login.growtopiagame.com",
+                            "path": "/",
+                            "secure": True,
+                        },
+                    }))
+                    next_id += 1
             # Baru SEKARANG navigasi ke halaman login — pemantau sudah aktif,
             # jadi peristiwa `code` (yang hanya sekilas) pasti tertangkap.
-            ws.send(json.dumps({"id": 3, "method": "Page.navigate",
+            ws.send(json.dumps({"id": next_id, "method": "Page.navigate",
                                 "params": {"url": url}}))
             # pantau peristiwa navigasi & request
             #
@@ -568,16 +655,22 @@ def tangkap_code_dari_browser(url: str, batas: int = 300,
             kode_cadangan = ""
             cek_isi_terakhir = 0.0
 
-            def baca_token(u: str) -> Optional[HasilGoogle]:
+            def baca_token(u: str, sock=None) -> Optional[HasilGoogle]:
                 """Baca id_token dari fragment, atau token dari halaman validate."""
-                isi = _eval_cdp(
-                    ws, "location.hash", id_eval)
+                nonlocal id_eval
+                w = sock or ws
+                id_eval += 1
+                isi = _eval_cdp(w, "location.hash", id_eval)
                 fr = _dari_fragment(isi)
                 if fr.ok and (fr.details or {}).get("id_token"):
                     fr.token = ""
                     return fr
+                id_eval += 1
                 isi = _eval_cdp(
-                    ws, "document.body?document.body.innerText:''", id_eval)
+                    w,
+                    "document.body?(document.body.innerText||document.body.textContent||''):''",
+                    id_eval,
+                )
                 tok, pesan = _token_dari_isi(isi)
                 if tok:
                     return HasilGoogle(True, token=tok, url=u,
@@ -589,19 +682,44 @@ def tangkap_code_dari_browser(url: str, batas: int = 300,
                                        message=f"server menolak: {pesan}")
                 return None
 
+            def cek_semua_tab_gt() -> Optional[HasilGoogle]:
+                nonlocal id_eval
+                for pg in _target_halaman(port):
+                    u = pg.get("url") or ""
+                    if POLA_VALIDATE not in u and "growtopiagame.com" not in u:
+                        continue
+                    if pg.get("id") == target.get("id") or not pg.get("webSocketDebuggerUrl"):
+                        r = baca_token(u, ws)
+                        if r is not None:
+                            return r
+                    else:
+                        try:
+                            ws2 = websocket.create_connection(
+                                pg["webSocketDebuggerUrl"], timeout=4.0, suppress_origin=True
+                            )
+                            try:
+                                r = baca_token(u, ws2)
+                                if r is not None:
+                                    return r
+                            finally:
+                                ws2.close()
+                        except Exception:  # noqa: BLE001
+                            pass
+                return None
+
             while time.time() < akhir:
-                halaman = [pg.get("url", "") for pg in _target_halaman(port)]
+                pages = _target_halaman(port)
+                halaman = [pg.get("url", "") for pg in pages]
                 for u in halaman:
                     if "google/callback" in u:
                         # Fragment (id_token) tak muncul di /json/list — baca
                         # langsung dari tab lewat CDP.
-                        r = _dari_fragment(_eval_cdp(ws, "location.href", id_eval))
                         id_eval += 1
+                        r = _dari_fragment(_eval_cdp(ws, "location.href", id_eval))
                         if r.ok and (r.details or {}).get("id_token"):
                             return r
-                    if POLA_VALIDATE in u:
-                        r = baca_token(u)
-                        id_eval += 1
+                    if POLA_VALIDATE in u or "growtopiagame.com" in u:
+                        r = cek_semua_tab_gt()
                         if r is not None:
                             return r
                     elif "code=" in u and "google/callback" in u:
@@ -625,28 +743,23 @@ def tangkap_code_dari_browser(url: str, batas: int = 300,
                     u = (d.get("params", {}).get("frame", {}) or {}).get("url", "")
                 elif m == "Page.navigatedWithinDocument":
                     u = d.get("params", {}).get("url", "")
-                if u and POLA_VALIDATE in u:
-                    time.sleep(0.7)  # beri waktu server menulis JSON
-                    r = baca_token(u)
-                    id_eval += 1
+                if u and (POLA_VALIDATE in u or "growtopiagame.com" in u):
+                    time.sleep(0.5)  # beri waktu server menulis JSON
+                    r = cek_semua_tab_gt()
                     if r is not None:
                         return r
-                elif u and "code=" in u and "growtopiagame.com" in u:
+                if u and "code=" in u and "growtopiagame.com" in u:
                     cand = _dari_fragment(u) if "#" in u else _dari_url(u)
                     if cand.ok and not kode_cadangan:
                         kode_cadangan = cand.code
                     if cand.ok and (cand.details or {}).get("id_token"):
                         return cand
                 # pengaman: sesekali cek isi halaman walau tak ada peristiwa
-                if time.time() - cek_isi_terakhir > 2.0:
+                if time.time() - cek_isi_terakhir > 1.5:
                     cek_isi_terakhir = time.time()
-                    for u in _target_halaman(port):
-                        if POLA_VALIDATE in (u.get("url") or ""):
-                            r = baca_token(u["url"])
-                            id_eval += 1
-                            if r is not None:
-                                return r
-                            break
+                    r = cek_semua_tab_gt()
+                    if r is not None:
+                        return r
 
             if kode_cadangan:
                 return HasilGoogle(True, code=kode_cadangan,
@@ -733,9 +846,19 @@ def login_google(batas: int = 300, tampilkan: bool = True, state: str = "",
     """
     from .account import social_login  # noqa: PLC0415
 
+    cookies: Optional[dict[str, str]] = None
     if not code and not id_token:
-        url = url_login_google(state=state, hybrid=True)
-        ambil = tangkap_code_dari_browser(url, batas=batas, tampilkan=tampilkan)
+        url = ""
+        if not state:
+            try:
+                url, cookies, state = buat_sesi_google_dashboard()
+            except Exception:  # noqa: BLE001
+                url = ""
+        if not url:
+            url = url_login_google(state=state, hybrid=True)
+        ambil = tangkap_code_dari_browser(
+            url, batas=batas, tampilkan=tampilkan, cookies=cookies
+        )
         if not ambil.ok:
             return HasilGoogle(False, message=ambil.message, url=url)
         if ambil.token:
@@ -762,7 +885,7 @@ def login_google(batas: int = 300, tampilkan: bool = True, state: str = "",
                             message=res.message or "login Google berhasil",
                             details={"cara": "google/native/callback"})
     elif code:
-        hasil = tukar_code_jadi_ltoken(code, state=state)
+        hasil = tukar_code_jadi_ltoken(code, state=state, cookies=cookies)
         if not hasil.ok:
             return hasil
     else:

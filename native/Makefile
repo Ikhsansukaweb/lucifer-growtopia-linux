@@ -11,10 +11,10 @@ PKG_LIBS   := $(shell pkg-config --libs $(PKGS))
 
 BUILD := build
 CORE  := $(BUILD)/liblucifer.a
-SRC   := protocol.cpp world.cpp items.cpp
+SRC   := protocol.cpp world.cpp items.cpp google.cpp
 OBJ   := $(SRC:%.cpp=$(BUILD)/%.o)
 
-TESTS    := $(BUILD)/test_protocol $(BUILD)/test_world $(BUILD)/test_items
+TESTS    := $(BUILD)/test_protocol $(BUILD)/test_world $(BUILD)/test_items $(BUILD)/test_google
 TEST_BIN := $(TESTS)
 
 .PHONY: all test golden clean run
@@ -37,6 +37,9 @@ $(BUILD)/test_world: tests/test_world.cpp $(CORE) world.h | $(BUILD)
 	$(CXX) $(CXXFLAGS) $(PKG_CFLAGS) $< $(CORE) -o $@ $(PKG_LIBS)
 
 $(BUILD)/test_items: tests/test_items.cpp $(CORE) items.h | $(BUILD)
+	$(CXX) $(CXXFLAGS) $(PKG_CFLAGS) $< $(CORE) -o $@ $(PKG_LIBS)
+
+$(BUILD)/test_google: tests/test_google.cpp $(CORE) google.h | $(BUILD)
 	$(CXX) $(CXXFLAGS) $(PKG_CFLAGS) $< $(CORE) -o $@ $(PKG_LIBS)
 
 # golden dihasilkan dari Python: acuan byte untuk uji kesetaraan.

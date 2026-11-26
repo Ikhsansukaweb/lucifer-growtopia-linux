@@ -76,18 +76,18 @@ static const char *kCss = R"CSS(
   font-size: 13px;
   -gtk-outline-radius: 6px;
 }
-window, .background { background-color: #0c0e11; color: #e7e9ee; }
+window, .background { background-color: #0f1117; color: #e6eaf2; }
 
 headerbar {
   background-image: none;
-  background-color: #101318;
-  border-bottom: 1px solid #232931;
+  background-color: #151922;
+  border-bottom: 1px solid #262e3f;
   box-shadow: none;
   min-height: 46px;
-  padding: 0 8px;
+  padding: 0 10px;
 }
-headerbar .title { font-weight: 700; letter-spacing: .6px; color: #e7e9ee; }
-headerbar .subtitle { color: #79828f; font-size: 11px; }
+headerbar .title { font-weight: 700; letter-spacing: .6px; color: #e6eaf2; }
+headerbar .subtitle { color: #8490a6; font-size: 11px; }
 
 headerbar button.titlebutton {
   background-image: none;
@@ -100,28 +100,28 @@ headerbar button.titlebutton {
   min-width: 18px;
   min-height: 18px;
 }
-headerbar button.titlebutton:hover { background-color: #232931; color: #e7e9ee; }
-headerbar button.titlebutton.close:hover { background-color: #e5484d; color: #ffffff; }
+headerbar button.titlebutton:hover { background-color: #262e3f; color: #e6eaf2; }
+headerbar button.titlebutton.close:hover { background-color: #ef4444; color: #ffffff; }
 
-#brand { font-weight: 800; font-size: 15px; letter-spacing: 2px; color: #e5484d; }
-#botjudul { font-size: 15px; font-weight: 800; color: #ffffff; }
-#brand span { color: #e7e9ee; font-weight: 600; letter-spacing: .4px; }
+#brand { font-weight: 800; font-size: 15px; letter-spacing: 2px; color: #3b82f6; }
+#botjudul { font-size: 16px; font-weight: 800; color: #ffffff; }
+#brand span { color: #e6eaf2; font-weight: 600; letter-spacing: .4px; }
 #statuspill {
-  background-color: #171b21;
-  border: 1px solid #262c35;
+  background-color: #1a1f2b;
+  border: 1px solid #283042;
   border-radius: 99px;
   padding: 3px 12px;
   font-size: 11.5px;
   color: #8b93a1;
 }
-.status-online { color: #3fb950; }
+.status-online { color: #22c55e; }
 
 /* ---- notebook ---- */
 notebook > header {
-  background-color: #101318;
-  border-bottom: 1px solid #232931;
+  background-color: #151922;
+  border-bottom: 1px solid #262e3f;
   border-radius: 0;
-  padding: 0 6px;
+  padding: 0 8px;
 }
 notebook > header > tabs > tab {
   background-color: transparent;
@@ -130,69 +130,95 @@ notebook > header > tabs > tab {
   border-radius: 0;
   border-bottom: 2px solid transparent;
   box-shadow: none;
-  padding: 9px 18px;
-  color: #79828f;
+  padding: 10px 18px;
+  color: #8490a6;
   font-weight: 600;
   font-size: 12.5px;
 }
-notebook > header > tabs > tab:hover { color: #c8ced8; background-color: #15191f; }
+notebook > header > tabs > tab:hover { color: #e6eaf2; background-color: #1a1f2b; }
 notebook > header > tabs > tab:checked {
   color: #ffffff;
-  border-bottom: 2px solid #e5484d;
-  background-color: #15191f;
+  border-bottom: 2px solid #3b82f6;
+  background-color: #1a1f2b;
 }
-notebook stack { background-color: #0c0e11; }
+notebook stack { background-color: #0f1117; }
 
 /* ---- kartu ---- */
 .pane { padding: 14px; }
 .card {
-  background-color: #14171c;
-  border: 1px solid #232931;
+  background-color: #151922;
+  border: 1px solid #262e3f;
   border-radius: 10px;
   padding: 14px 16px;
 }
 .cardtitle {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 1.4px;
-  color: #6f7885;
+  color: #7c889d;
 }
+
+/* ---- sidebar list ---- */
+list { background-color: #151922; color: #cbd5e1; }
+list row {
+  padding: 7px 12px;
+  border-radius: 6px;
+  margin: 1px 6px;
+}
+list row:hover { background-color: #1e2534; color: #ffffff; }
+list row:selected {
+  background-color: #1e293b;
+  color: #ffffff;
+  border-left: 3px solid #3b82f6;
+}
+paned > separator { background-color: #262e3f; min-width: 1px; }
 
 /* ---- tombol ---- */
 button {
   background-image: none;
-  background-color: #1b1f26;
-  border: 1px solid #2a313a;
+  background-color: #1e2432;
+  border: 1px solid #2f394d;
   border-radius: 7px;
-  color: #d7dbe2;
-  padding: 5px 13px;
+  color: #e2e8f0;
+  padding: 6px 14px;
   font-weight: 600;
   font-size: 12.5px;
   box-shadow: none;
   text-shadow: none;
 }
-button:hover { background-color: #222831; border-color: #37404b; color: #ffffff; }
-button:active { background-color: #171b21; }
-button.primary { background-color: #e5484d; border-color: #e5484d; color: #ffffff; }
-button.primary:hover { background-color: #f05a5f; border-color: #f05a5f; }
-button.ghost { background-color: transparent; border-color: #2a313a; color: #9aa3b0; }
-button.ghost:hover { color: #ffffff; background-color: #1b1f26; }
-button.danger { background-color: transparent; border-color: #57262a; color: #f85149; }
-button.danger:hover { background-color: #2a1417; border-color: #f85149; }
+button:hover { background-color: #283042; border-color: #3f4c66; color: #ffffff; }
+button:active { background-color: #171c26; }
+button.primary { background-color: #3b82f6; border-color: #3b82f6; color: #ffffff; }
+button.primary:hover { background-color: #60a5fa; border-color: #60a5fa; }
+button.start { background-color: #16a34a; border-color: #16a34a; color: #ffffff; }
+button.start:hover { background-color: #22c55e; border-color: #22c55e; }
+button.ghost { background-color: transparent; border-color: #2f394d; color: #94a3b8; }
+button.ghost:hover { color: #ffffff; background-color: #1e2432; }
+button.danger { background-color: #7f1d1d; border-color: #991b1b; color: #fecaca; }
+button.danger:hover { background-color: #dc2626; border-color: #ef4444; color: #ffffff; }
 button.flat { background-color: transparent; border: none; padding: 4px 8px; }
 
-entry, searchentry {
+entry, searchentry, spinbutton {
   background-image: none;
-  background-color: #101318;
-  border: 1px solid #262c35;
+  background-color: #0f1117;
+  border: 1px solid #283042;
   border-radius: 7px;
-  color: #e7e9ee;
+  color: #e6eaf2;
   padding: 5px 10px;
-  min-height: 22px;
+  min-height: 24px;
   box-shadow: none;
 }
-entry:focus, searchentry:focus { border-color: #e5484d; }
+entry:focus, searchentry:focus, spinbutton:focus-within { border-color: #3b82f6; }
 entry placeholder { color: #5c6673; }
+switch {
+  background-color: #283042;
+  border: 1px solid #374151;
+  border-radius: 99px;
+  min-width: 44px;
+  min-height: 22px;
+}
+switch:checked { background-color: #3b82f6; border-color: #3b82f6; }
+switch slider { background-color: #f8fafc; border-radius: 99px; min-width: 18px; min-height: 18px; }
 
 /* ---- tabel ---- */
 treeview.view {
@@ -1135,9 +1161,66 @@ void App::build_ui() {
     }
     g_signal_connect(window_, "destroy", G_CALLBACK(on_destroy), this);
 
+    // ---- Zephyr-style Top Bar: brand + quick bot switcher + quick actions ----
+    GtkWidget *root_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    GtkWidget *topbar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_widget_set_margin_start(topbar, 12);
+    gtk_widget_set_margin_end(topbar, 12);
+    gtk_widget_set_margin_top(topbar, 8);
+    gtk_widget_set_margin_bottom(topbar, 8);
+
+    GtkWidget *brand = gtk_label_new("ZEPHYR · LUCIFER");
+    gtk_widget_set_name(brand, "brand");
+    gtk_box_pack_start(GTK_BOX(topbar), brand, FALSE, FALSE, 4);
+
+    combo_top_bot_ = gtk_combo_box_text_new();
+    gtk_widget_set_size_request(combo_top_bot_, 200, -1);
+    g_signal_connect(combo_top_bot_, "changed", G_CALLBACK(+[](GtkComboBox *cb, gpointer self) {
+        auto *a = static_cast<App *>(self);
+        if (a->top_bot_syncing_) return;
+        gchar *txt = gtk_combo_box_text_get_active_text(GTK_COMBO_BOX_TEXT(cb));
+        if (!txt) return;
+        std::string sel(txt);
+        g_free(txt);
+        if (sel.empty() || sel == a->aktif_) return;
+        a->aktif_ = sel;
+        a->refresh();
+    }), this);
+    gtk_box_pack_start(GTK_BOX(topbar), combo_top_bot_, FALSE, FALSE, 0);
+
+    header_status_ = gtk_label_new("●  offline");
+    gtk_widget_set_name(header_status_, "statuspill");
+    gtk_box_pack_start(GTK_BOX(topbar), header_status_, FALSE, FALSE, 2);
+
+    GtkWidget *tb_sp = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    gtk_widget_set_hexpand(tb_sp, TRUE);
+    gtk_box_pack_start(GTK_BOX(topbar), tb_sp, TRUE, TRUE, 0);
+
+    gtk_box_pack_start(GTK_BOX(topbar), toolbtn("Connect", G_CALLBACK(on_connect), "start"), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(topbar), toolbtn("Disconnect", G_CALLBACK(on_disconnect), "ghost"), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(topbar), toolbtn("+ Bot", G_CALLBACK(on_add_bot), "primary"), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(topbar), toolbtn("Mod Menu", G_CALLBACK(+[](GtkButton *, gpointer self) {
+        auto *a = static_cast<App *>(self);
+        if (a->aktif_.empty()) return;
+        if (a->notebook_) gtk_notebook_set_current_page(GTK_NOTEBOOK(a->notebook_), 0);
+        if (a->bot_stack_) gtk_stack_set_visible_child_name(GTK_STACK(a->bot_stack_), "detail");
+        if (a->detail_notebook_) gtk_notebook_set_current_page(GTK_NOTEBOOK(a->detail_notebook_), 0);
+        a->refresh();
+    }), "ghost"), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(topbar), toolbtn("Stop All", G_CALLBACK(+[](GtkButton *, gpointer self) {
+        auto *a = static_cast<App *>(self);
+        if (a->aktif_.empty()) return;
+        std::string err;
+        a->post_ok("/api/feature", "{\"label\":\"" + jesc(a->aktif_) + "\",\"feature\":\"stop_all\"}", &err);
+        a->refresh();
+    }), "danger"), FALSE, FALSE, 0);
+
     notebook_ = gtk_notebook_new();
     gtk_notebook_set_show_border(GTK_NOTEBOOK(notebook_), FALSE);
-    gtk_container_add(GTK_CONTAINER(window_), notebook_);
+    gtk_box_pack_start(GTK_BOX(root_box), topbar, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(root_box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(root_box), notebook_, TRUE, TRUE, 0);
+    gtk_container_add(GTK_CONTAINER(window_), root_box);
 
     gtk_notebook_append_page(GTK_NOTEBOOK(notebook_), tab_bots(), gtk_label_new("Bots"));
     gtk_notebook_append_page(GTK_NOTEBOOK(notebook_), tab_executor(), gtk_label_new("Executor"));
