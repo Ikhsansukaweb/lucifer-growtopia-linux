@@ -33,3 +33,5 @@ data/world.dat
 
 # Hasil build native
 native/build/
+target/
+Cargo.lock
